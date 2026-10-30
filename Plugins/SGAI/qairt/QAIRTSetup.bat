@@ -12,7 +12,7 @@ setlocal enabledelayedexpansion
 :: Target:   {plugin-root}/Source/ThirdParty/qairt/
 :: ============================================================================
 
-set SDK_VERSION=2.45.0.260326
+set SDK_VERSION=2.50.0.260828
 
 :: Minimum Hexagon DSP version to include (versions at or below this are skipped)
 set MIN_HEXAGON_VER=66

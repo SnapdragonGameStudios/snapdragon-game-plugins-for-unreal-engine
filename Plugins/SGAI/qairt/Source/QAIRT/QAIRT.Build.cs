@@ -17,29 +17,30 @@ public class QAIRT : ModuleRules
 
         if (Target.Platform == UnrealTargetPlatform.Win64)
         {
-            var libsToPackage = new List<string> { "QnnCpu.dll",
-                                                   "QnnGenAiTransformer.dll",
-                                                   "QnnGenAiTransformerModel.dll",
-                                                   "QnnModelDlc.dll",
-                                                   "QnnSaver.dll" };
-            var htpLibsToPackage = new List<string> { "QnnSystem.dll", "QnnHtpPrepare.dll", "QnnHtp.dll",
+            var commonLibsToPackage = new List<string> { "QnnCpu.dll",
+                                                         "QnnGenAiTransformer.dll",
+                                                         "QnnGenAiTransformerModel.dll",
+                                                         "QnnModelDlc.dll",
+                                                         "QnnSystem.dll" };
+            var htpLibsToPackage = new List<string> { "QnnHtpPrepare.dll", "QnnHtp.dll",
                                                       "QnnHtpNetRunExtensions.dll", "QnnHtp*Stub.dll" };
-            var libs = new List<string>();
-            var qnnv73LibsToPackage =
+            var hexagonLibsToPackage =
                 new List<string> { "libqnnhtp*.cat", "libQnnHtp*.so", "libQnnHtp*QemuDriver.so", "libQnnHtp*Skel.so" };
 
             if (Target.WindowsPlatform.Architecture == UnrealArch.X64)
             {
                 // x86-64
-                PackageLibs(libsToPackage, "x86_64-windows-msvc");
+                PackageLibs(commonLibsToPackage, "x86_64-windows-msvc");
                 // arm64x
+                PackageLibs(commonLibsToPackage, "arm64x-windows-msvc");
                 PackageLibs(htpLibsToPackage, "arm64x-windows-msvc");
-                PackageLibs(qnnv73LibsToPackage, "arm64x-windows-msvc");
+                PackageLibs(hexagonLibsToPackage, "arm64x-windows-msvc");
             }
             else if (Target.WindowsPlatform.Architecture == UnrealArch.Arm64)
             {
+                PackageLibs(commonLibsToPackage, "aarch64-windows-msvc");
                 PackageLibs(htpLibsToPackage, "aarch64-windows-msvc");
-                PackageLibs(qnnv73LibsToPackage, "aarch64-windows-msvc");
+                PackageLibs(hexagonLibsToPackage, "aarch64-windows-msvc");
             }
         }
 

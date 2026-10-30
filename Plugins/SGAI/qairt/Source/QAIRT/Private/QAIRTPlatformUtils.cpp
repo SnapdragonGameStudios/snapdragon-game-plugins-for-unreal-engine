@@ -3,12 +3,15 @@
 
 #include "QAIRTPlatformUtils.h"
 #include "Interfaces/IPluginManager.h"
+#include "Misc/Paths.h"
 
 #if PLATFORM_WINDOWS
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <wow64apiset.h>
 #endif
+
+DEFINE_LOG_CATEGORY_STATIC(LogQAIRT, Log, All);
 
 bool UQAIRTPlatformUtils::IsARM64Host()
 {
@@ -38,7 +41,7 @@ bool UQAIRTPlatformUtils::IsARM64Host()
     }
 #pragma warning(pop)
 #endif
-    UE_LOG(LogTemp, Display, TEXT("Is Running on ARM64 = %d"), bIsNativeMachineArm64);
+    UE_LOG(LogQAIRT, Log, TEXT("Is Running on ARM64 = %d"), bIsNativeMachineArm64);
 #elif PLATFORM_ANDROID
     bIsNativeMachineArm64 = true;
 #endif

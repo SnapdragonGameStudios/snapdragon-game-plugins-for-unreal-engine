@@ -6,6 +6,10 @@
 		<setString result="QAIRTDstDir" value="$S(BuildDir)/libs/$S(Architecture)"/>
 		<dumpvars/>
 		<!-- BEGIN QAIRT Runtime -->
+		<copyFile src="$S(QAIRTSrcDir)/libQnnCpu.so" 		dst="$S(QAIRTDstDir)/libQnnCpu.so" />
+		<copyFile src="$S(QAIRTSrcDir)/libQnnGenAiTransformer.so" 		dst="$S(QAIRTDstDir)/libQnnGenAiTransformer.so" />
+		<copyFile src="$S(QAIRTSrcDir)/libQnnGenAiTransformerModel.so" 		dst="$S(QAIRTDstDir)/libQnnGenAiTransformerModel.so" />
+		<copyFile src="$S(QAIRTSrcDir)/libQnnModelDlc.so" 		dst="$S(QAIRTDstDir)/libQnnModelDlc.so" />
 		<copyFile src="$S(QAIRTSrcDir)/libQnnDsp.so" 		dst="$S(QAIRTDstDir)/libQnnDsp.so" />
 		<copyFile src="$S(QAIRTSrcDir)/libQnnDspV66Skel.so" dst="$S(QAIRTDstDir)/libQnnDspV66Skel.so" />
 		<copyFile src="$S(QAIRTSrcDir)/libQnnDspV66Stub.so" dst="$S(QAIRTDstDir)/libQnnDspV66Stub.so" />

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root xmlns:android="http://schemas.android.com/apk/res/android">
+	<resourceCopies>
+        <log text="Copying GENIE libs..."/>
+        <!-- AbsPluginDir refers to the module dir (GenieLib) and not the root of the plugin, for some reason -->
+		<setString result="QAIRTSrcDir" value="$S(AbsPluginDir)/../ThirdParty/qairt/lib/aarch64-android"/>
+		<setString result="QAIRTDstDir" value="$S(BuildDir)/libs/$S(Architecture)"/>
+		<copyFile src="$S(QAIRTSrcDir)/libGenie.so" 		dst="$S(QAIRTDstDir)/libGenie.so" />
+	</resourceCopies>
+</root>

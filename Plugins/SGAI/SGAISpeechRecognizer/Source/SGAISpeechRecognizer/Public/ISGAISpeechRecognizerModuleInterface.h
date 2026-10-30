@@ -3,15 +3,15 @@
 
 #pragma once
 
-#include "ISpeechRecognizer.h"
+#include "ISGAISpeechRecognizer.h"
 #include "Modules/ModuleManager.h"
 
 //
 //
-class ISpeechRecognizerModuleInterface : public IModuleInterface
+class ISGAISpeechRecognizerModuleInterface : public IModuleInterface
 {
   public:
     //
     //
-    virtual TUniquePtr<ISpeechRecognizer> GetSpeechRecognizer() = 0;
+    virtual TUniquePtr<ISGAISpeechRecognizer> GetSpeechRecognizer() = 0;
 };

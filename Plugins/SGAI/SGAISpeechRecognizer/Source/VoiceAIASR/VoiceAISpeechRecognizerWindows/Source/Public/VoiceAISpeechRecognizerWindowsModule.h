@@ -3,9 +3,9 @@
 
 #pragma once
 
-#include "ISpeechRecognizerModuleInterface.h"
+#include "ISGAISpeechRecognizerModuleInterface.h"
 
-class FVoiceAISpeechRecognizerWindowsModule : public ISpeechRecognizerModuleInterface
+class FVoiceAISpeechRecognizerWindowsModule : public ISGAISpeechRecognizerModuleInterface
 {
     void *WhisperComponentLibraryHandle = nullptr;
     void *WhisperLibLibraryHandle = nullptr;
@@ -13,5 +13,5 @@ class FVoiceAISpeechRecognizerWindowsModule : public ISpeechRecognizerModuleInte
   public:
     virtual void StartupModule() override;
     virtual void ShutdownModule() override;
-    virtual TUniquePtr<ISpeechRecognizer> GetSpeechRecognizer() override;
+    virtual TUniquePtr<ISGAISpeechRecognizer> GetSpeechRecognizer() override;
 };

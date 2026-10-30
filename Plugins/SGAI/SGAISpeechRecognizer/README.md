@@ -1,178 +1,218 @@
-# Snapdragon Game AI - Speech Recognizer
+﻿# Snapdragon Game AI - Speech Recognizer
+
+On-device speech-to-text for Unreal Engine, powered by Qualcomm's Voice AI ASR SDK and Snapdragon NPU acceleration.
+
+[Dependencies](#dependencies) · [Installation](#installation) · [Voice AI ASR Setup](VOICEAIASR.md) · [API Reference](#api-reference) · [Configuration](#speech-recognizer-configuration)
 
 ## Overview
 
-This plugin provides real-time speech-to-text capabilities for Unreal Engine. Built as a wrapper around Qualcomm's Voice AI ASR SDK with support for multiple Whisper model variants.
+The plugin exposes speech recognition to Blueprints and C++. Add `USGAISpeechInputComponent` to an Actor for managed microphone capture, initialization, event delivery, and cleanup. Use `USGAISpeechProcessor` and `USGAISpeechRecognizer` directly when you need control over object lifetimes or audio sources.
 
-The plugin supports streaming transcription and configurable voice activity detection. Accelerator availability and performance depend on the runtime, model, and target device.
+Features include partial and final transcription, voice activity detection (VAD), language selection, optional translation to English, and continuous recognition. Initialization, recognition stop, and native cleanup run asynchronously; recognition callbacks are delivered on Unreal's game thread.
 
-### Supported models
+## Supported Platforms
 
-| Model | Variant | Precision |
-|-------|------|-----------|
-| [**whisper-small-fp16**](https://aihub.qualcomm.com/models/whisper_small?domain=Audio&useCase=Speech+Recognition) | Small | FP16 |
-| [**whisper-small-quantized**](https://aihub.qualcomm.com/models/whisper_small_quantized?domain=Audio&useCase=Speech+Recognition) | Small | Quantized |
-| [**whisper-large-turbo-fp16**](https://aihub.qualcomm.com/models/whisper_large_v3_turbo?domain=Audio&useCase=Speech+Recognition) | Large | FP16 |
+The plugin supports Win64 and Android. The bundled Voice AI providers target Snapdragon hardware. Windows x64 builds use the generated x64 import library, but the ARM64X runtime requires execution on a compatible Windows ARM64 host.
 
-### Supported platforms
+See [Voice AI ASR Provider Setup](VOICEAIASR.md) for provider dependencies, SDK installation, model files, platform details, and build configuration.
 
-| Platform | Architecture  | Status |
-|----------|-------------|---------|
-| **Windows** | ARM64, ARM64EC |  Supported |
-| **Android** | ARM64 (aarch64) |  Supported |
+### Audio Format
 
-## Audio input requirements
+Both managed capture and custom audio input use raw PCM with these properties:
 
-|Feature   |   |
-|----|----|
-|Sampling Rate| 16 kHz|
-|Channels|Mono|
-|Bit Depth| PCM 16-bit|
+| Property | Value |
+|----------|-------|
+| Sample rate | 16,000 Hz |
+| Channels | Mono |
+| Sample format | Signed 16-bit PCM |
 
-## Prerequisites
+Custom sources must supply PCM samples without a file header and perform any required decoding, resampling, or channel conversion before calling `ProcessAudio`.
 
-#### Voice AI SDK
-[Download](https://qpm.qualcomm.com/#/main/tools/details/VoiceAI_ASR) the Voice AI ASR SDK from Qualcomm Package Manager - [Voice AI SDK](https://qpm.qualcomm.com/#/main/tools/details/VoiceAI_ASR)
-#### Unreal Engine
-- Developed with Unreal Engine 5.6
-- Supported platforms: Win64, Android
+## Dependencies
 
-#### Required plugins
-The following Unreal Engine plugins must be enabled:
-| Plugin | Version | Description|
-|-----|----|----|
-|**[QAIRT](https://github.com/SnapdragonGameStudios/snapdragon-game-plugins-for-unreal-engine/tree/engine/5.6/Plugins/SGAI/qairt)**| v2.45+ | Qualcomm AI Runtime for NPU acceleration|
+- Unreal Engine 5.6+
+- [Voice AI ASR provider dependencies and setup](VOICEAIASR.md) for the bundled providers
 
 ## Installation
 
-### Copy the plugins
+Copy `SGAISpeechRecognizer` into your project's `Plugins` directory, then follow the [Voice AI ASR Provider Setup](VOICEAIASR.md) if you are using the bundled providers.
 
-1. **Download or Clone** this SpeechRecognizer and the dependent QAIRT plugin to your project's `Plugins` directory.
+Add `SGAISpeechRecognizer` to the game module's `Build.cs` dependencies. <br>
 
-### Install the Voice AI SDK
+## Microphone Access
 
-1. Download and install the **Voice AI ASR SDK** from Qualcomm Package Manager:
-   [Voice AI SDK](https://qpm.qualcomm.com/#/main/tools/details/VoiceAI_ASR)
+The plugin already enables Unreal voice capture with `bEnabled=true`.
 
-2. Run `Setup.bat` to extract the required binaries.
+- Windows: allow microphone access for the editor or packaged application.
+- Android: request `android.permission.RECORD_AUDIO` at runtime before starting capture. The plugin adds the manifest permission but does not request runtime permission.
 
-### Step 3: Download and Place Model Artifacts
+## Provider Selection
 
-Each Whisper model requires three files placed in the `models/` directory:
+The core module loads a provider implementing `ISGAISpeechRecognizerModuleInterface`. The bundled provider must first be compiled by enabling `ENABLE_SGAI_VOICEAIASR_PROVIDER=1`; see [Voice AI ASR Provider Setup](VOICEAIASR.md).
 
-```text
-plugin/SGAISpeechRecognizer/Source/VoiceAIASR/ThirdParty/VoiceAIASRLib/models/
-├── encoder.bin
-├── decoder.bin
-└── vocab.bin
+By default, it selects `VoiceAISpeechRecognizerWindows` on Windows ARM64 hosts or `VoiceAISpeechRecognizerAndroid` on Android. To select a provider explicitly, add its module name to `Config/DefaultEngine.ini`:
+
+```ini
+[SGAISpeechRecognizerProvider]
+Module=VoiceAISpeechRecognizerWindows
 ```
 
-> **Note:** The `models/` directory is intentionally kept empty in the repo. Model files are excluded from version control due to their large size.
+Use `VoiceAISpeechRecognizerAndroid` for Android or replace the value with a custom provider module. The selected module must be built and available to load.
 
-> **Note:** On Android, the model files aren't packaged into the APK by default. For the sample, manual push the files to the following location.
-```text
-/sdcard/Android/data/<packagename>/files/UnrealGame/SpeechRecognizerSample/SpeechRecognizerSample/models
+## Components Overview
+
+| Layer | Component | Responsibility |
+|-------|-----------|----------------|
+| Unreal API | `USGAISpeechInputComponent` | Actor integration, settings, lifecycle, multicast events, and accumulated final text. |
+| Unreal API | `USGAISpeechProcessor` | Microphone stream ownership and coordinated capture/recognition. |
+| Unreal API | `USGAISpeechRecognizer` | Public recognition API, native provider ownership, async lifecycle, and game-thread delegates. |
+| Audio | `IAudioStream` | Shared capture interface implemented by Windows UE Voice and Android Oboe streams. |
+| Provider API | `ISGAISpeechRecognizer` | Contract for native recognition providers. |
+| Provider API | `ISGAISpeechRecognizerModuleInterface` | Factory interface for dynamically loaded provider modules. |
+| Provider | `VoiceAISpeechRecognizerWindows` | Windows Voice AI SDK adapter. |
+| Provider | `VoiceAISpeechRecognizerAndroid` | Android Voice AI SDK adapter and JNI bridges. |
+
+## API Reference
+
+### USGAISpeechInputComponent
+
+An Actor component that owns a recognizer and processor, initializes at `BeginPlay`, and releases both at `EndPlay`.
+
+```cpp
+void StartListening();
 ```
 
-Follow the steps below to obtain all three files.
+Requests capture; ignored if the component is not ready or is already listening.
 
-#### Download model artifacts Encoder and Decoder from Qualcomm AI Hub
-
-1. Go to the Qualcomm AI Hub page for your preferred model:
-
-    | Model | Link |
-    |-------|------|
-    | whisper-small-fp16 | [Download](https://aihub.qualcomm.com/models/whisper_small?domain=Audio&useCase=Speech+Recognition) |
-    | whisper-small-quantized | [Download](https://aihub.qualcomm.com/models/whisper_small_quantized?domain=Audio&useCase=Speech+Recognition) |
-    | whisper-large-turbo-fp16 | [Download](https://aihub.qualcomm.com/models/whisper_large_v3_turbo?domain=Audio&useCase=Speech+Recognition) |
-
-2. Click **Download Model** on the AI Hub page.
-
-3. In the **Download Model** dialog:
-   - **Choose runtime** → Select **Qualcomm® Voice AI**
-   - **Choose device** → Select your target Snapdragon device (e.g., Snapdragon® X Elite)
-
-4. Place the 3 files in the `models/` directory.
-   - `decoder.bin`
-   - `encoder.bin`
-   - `vocab.bin`
-
-#### Step 3c: Verify
-
-After completing all installation steps, your `VoiceAIASRLib` directory should look like this:
-
-```text
-plugin/SGAISpeechRecognizer/Source/VoiceAIASR/ThirdParty/VoiceAIASRLib/
-├── assets/
-├── inc/
-│   ├── DataAvailableListener.h
-│   ├── InputStream.h
-│   ├── Whisper.h
-│   └── WhisperResponseListener.h
-├── lib/
-│   ├── android/
-│   │   └── arm64-v8a/
-|   |   └── whispersdk.jar
-│   └── windows/
-│       └── ARM64/
-│       └── ARM64X/
-├── models/
-│   ├── decoder.bin
-│   ├── encoder.bin
-│   └── vocab.bin
-├── AndroidPackaging.xml
-└── VoiceAIASRLib.Build.cs
+```cpp
+void StopListening();
 ```
 
-## Quick start
+Stops capture and requests asynchronous recognition shutdown.
 
-### Blueprint usage
+```cpp
+bool IsReady() const;
+```
 
-#### Create the recognizer
+Reports whether recognizer initialization succeeded.
 
-In your Blueprint, create a `SpeechRecognizer` object:
+```cpp
+bool IsListening() const;
+```
 
-![Create the speech recognizer](media/sr-initialize.png)
+Reports the listening state maintained by provider started/stopped events.
 
-#### Handle initialization
+```cpp
+FString GetAccumulatedTranscription() const;
+```
 
-![Handle initialization](media/on-initialize.png)
+Returns the concatenated final transcription segments.
 
-#### Start recognition
+```cpp
+void ClearAccumulatedTranscription();
+```
 
-![Start microphone capture](media/sp-start.png)
+Clears the accumulated final transcription.
 
-#### Handle transcription
+`Settings` is applied during initialization.
 
-Bind to the `On Transcription` delegate to receive results:
+Its Blueprint-assignable multicast events are `OnInitialized(bool bSuccess)`, `OnStarted()`, `OnStopped()`, `OnError(int32 ErrorCode)`, and `OnTranscription(bool bIsFinal, const FString& Transcription)`.
 
-- __IsFinal__: Boolean indicating if this is the final result
-- __Transcription__: String containing the transcribed text
+### USGAISpeechRecognizer
 
-![Handle transcription results](media/on-transcription.png)
+A Blueprint-accessible UObject that owns the selected native provider. It accepts audio but does not open a microphone.
 
-#### Stop recognition
+```cpp
+void Initialize(FSGAISpeechRecognizerSettings Settings, const FSpeechToTextOnInitializedDelegate& OnInitialized);
+```
 
-Call Stop to end the recognition session
+Loads and initializes the selected provider asynchronously. The delegate reports success or failure.
 
-![Stop microphone capture](media/sp-stop.png)
+```cpp
+bool IsInitialized() const;
+```
 
-### C++ usage
+Reports whether initialization completed successfully.
 
-Create a `USpeechRecognizer` with `NewObject<USpeechRecognizer>(Owner)` and retain it in a `UPROPERTY`. Call `Initialize` with `FSpeechRecognizerSettings` and wait for `FSpeechToTextOnInitializedDelegate` to report success.
+```cpp
+bool Start(const FOnSpeechToTextStartedDelegate& OnStarted, const FOnSpeechToTextStoppedDelegate& OnStopped, const FOnSpeechToTextErrorDelegate& OnError, const FOnSpeechToTextTranscriptionDelegate& OnTranscription);
+```
 
-Call `Start` with delegates for started, stopped, error, and transcription events. Feed mono, 16 kHz, 16-bit PCM buffers through `ProcessAudio`. For microphone capture, use `USpeechProcessor` with the initialized recognizer and call `StartCapture` instead of supplying buffers yourself. Ensure the application has microphone permission.
+Starts a recognition session and returns whether the request was accepted. Transcription callbacks include interim and final results.
 
-These callbacks are dynamic delegates. Bind them to matching `UFUNCTION` handlers with `BindDynamic`; `CreateLambda` is not supported. `FOnSpeechToTextTranscriptionDelegate` supplies a final-result flag and the transcription text.
+```cpp
+bool ProcessAudio(const TArray<uint8>& Buffer);
+```
 
-Stop capture or recognition before calling `Uninitialize`. Keep the recognizer and processor alive while asynchronous operations are pending.
+Queues a PCM audio buffer for recognition.
 
-See the checked-in declarations for [recognizer methods and delegates](Source/SGAISpeechRecognizer/Public/SpeechRecognizer.h), [microphone capture](Source/SGAISpeechRecognizer/Public/SpeechProcessor.h), and [settings](Source/SGAISpeechRecognizer/Public/ISpeechRecognizer.h).
+```cpp
+bool ProcessAudio(const uint8* Bytes, uint32 NumBytes);
+```
 
-## Validation
+C++ overload for queuing a raw PCM buffer.
 
-Test microphone permission, model loading, interim and final transcription, stopping, and cleanup on the target device. Check the model and runtime versions when initialization fails. Use the [sample project](../../../Samples/SGAI/SpeechRecognizerSample/) as the Blueprint integration reference.
+```cpp
+void Stop();
+```
 
-## License
+Requests asynchronous native session shutdown.
 
-Plugin source uses the repository [BSD 3-Clause license](../../../LICENSE). Voice AI, QAIRT, and model artifacts have separate terms and required notices.
+```cpp
+void Uninitialize();
+```
+
+Releases the provider asynchronously and stops any active session. Configuration is supplied during initialization.
+
+### USGAISpeechProcessor
+
+A Blueprint-accessible UObject that opens the platform microphone stream and forwards captured PCM to a caller-owned recognizer.
+
+```cpp
+bool Initialize(USGAISpeechRecognizer* SpeechRecognizer);
+```
+
+Opens the platform microphone stream and returns `false` if setup fails.
+
+```cpp
+void StartCapture(const FOnSpeechToTextStartedDelegate& OnStarted, const FOnSpeechToTextStoppedDelegate& OnStopped, const FOnSpeechToTextErrorDelegate& OnError, const FOnSpeechToTextTranscriptionDelegate& OnTranscription);
+```
+
+Starts microphone capture only if the recognizer accepts `Start`.
+
+```cpp
+void StopCapture();
+```
+
+Stops microphone capture and requests recognition shutdown.
+
+```cpp
+void Uninitialize();
+```
+
+Closes and drains the stream, requests recognition shutdown, and clears the recognizer reference. It does not uninitialize the recognizer.
+
+Pass an initialized recognizer to `Initialize` and check its return value for capture stream setup failure.
+
+## Speech Recognizer Configuration
+
+`FSGAISpeechRecognizerSettings` contains:
+
+| Field | Type | Meaning |
+|-------|------|---------|
+| `ModelPath` | `FString` | Model directory override; empty uses the platform default described in Installation. |
+| `Configuration` | `TMap<ESpeechRecognizerConfigurationSettings, FString>` | Enum-keyed settings with string values; omitted entries use provider defaults. |
+
+Configure these before `Initialize`, or in the Actor component's Details panel before `BeginPlay`. Changing the settings value after initialization does not update the running provider.
+
+| Enum key | Blueprint display name | Value | Windows default | Android default |
+|----------|------------------------|-------|-----------------|-----------------|
+| `ESRCS_LANGUAGE` | `language` | Language code, e.g. `"en"` | `"en"` | `"en"` |
+| `ESRCS_NOSTARTSPEECHTIMEOUT` | `nostartspeechtimeout` | No-start speech timeout in milliseconds | `"1000"` | `"1000"` |
+| `ESRCS_TRANSLATE` | `translate` | `"1"` enables translation to English; `"0"` disables it | `"0"` | `"0"` |
+| `ESRCS_VADTHRESHOLD` | `vadthreshold` | VAD threshold from `"0.0"` to `"1.0"`; lower is more sensitive | `"0.85"` | `"0.85"` |
+| `ESRCS_PARTIAL` | `partial` | `"1"` enables partial results | `"0"` | `"0"` |
+| `ESRCS_NONSPEECH` | `nonspeech` | `"0"` suppresses non-speech output; `"1"` disables suppression | `"0"` | `"0"` |
+| `ESRCS_CONTINUOUS` | `continuous` | `"1"` enables continuous transcription | `"1"` | `"0"` |
+| `ESRCS_VADHANGOVER` | `vadhangover` | Integer forwarded to the SDK's VAD hangover setting | `"120"` | `"120"` |
+

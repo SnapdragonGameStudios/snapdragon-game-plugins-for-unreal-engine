@@ -20,7 +20,7 @@ setlocal enabledelayedexpansion
 
 :: Get the directory where this script is located
 set "SCRIPT_DIR=%~dp0"
-set "THIRDPARTY_DIR=%SCRIPT_DIR%Source\VoiceAIASR\ThirdParty\VoiceAIASRLib"
+set "THIRDPARTY_DIR=%SCRIPT_DIR%\..\Source\VoiceAIASR\ThirdParty\VoiceAIASRLib"
 
 :: ============================================================================
 :: Parse command-line parameters
@@ -86,7 +86,7 @@ echo [INFO] Installing SDK components...
 :: 1. Copy headers: whisper_sdk/include/npu/rpc/windows/*.h -> inc/
 :: ------------------------------------------------------------------
 
-set "SRC_INC=%WHISPER_SDK_PATH%\include\npu\rpc\windows"
+set "SRC_INC=%WHISPER_SDK_PATH%\include\cpp"
 
 if not exist "%SRC_INC%\*" (
     echo [ERROR] Headers not found in SDK.

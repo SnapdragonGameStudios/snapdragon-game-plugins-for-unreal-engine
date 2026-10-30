@@ -1,11 +1,9 @@
+// Copyright (c) Qualcomm Innovation Center, Inc. All rights reserved.
 // SPDX-License-Identifier: BSD-3-Clause
 
-// Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
-// All rights reserved.
-
 #include "OboeAudioStream.h"
-
 #include "CoreMinimal.h"
+#include "HAL/Platform.h"
 
 #if PLATFORM_ANDROID
 
@@ -31,7 +29,7 @@ bool FOboeAudioStream::OpenStream()
     StreamBuilder.setChannelCount(NumChannels);
     StreamBuilder.setFormat(oboe::AudioFormat::I16);
 
-    oboe::AudioStream *NewStream;
+    oboe::AudioStream *NewStream = nullptr;
     oboe::Result Result = StreamBuilder.openStream(&NewStream);
 
     bool bSuccess = Result == oboe::Result::OK;
@@ -50,6 +48,11 @@ bool FOboeAudioStream::OpenStream()
 
 void FOboeAudioStream::CloseStream()
 {
+    {
+        FScopeLock Lock(&CaptureCallbackCS);
+        OnCapture = nullptr;
+    }
+
     if (InputOboeStream)
     {
         InputOboeStream->close();
@@ -57,16 +60,51 @@ void FOboeAudioStream::CloseStream()
     }
 }
 
-bool FOboeAudioStream::StartCapture(const IAudioStream::AudioStreamCallback &InOnCapture)
+bool FOboeAudioStream::StartCapture(const IAudioStream::AudioStreamCallback &InOnCapture,
+                                  AudioStreamErrorCallback OnError)
 {
+    {
+        FScopeLock Lock(&ErrorCallbackCS);
+        OnCaptureError = MoveTemp(OnError);
+    }
     if (!InputOboeStream)
     {
+        ReportCaptureError(-1);
         return false;
     }
 
-    OnCapture = InOnCapture;
+    {
+        FScopeLock Lock(&CaptureCallbackCS);
+        OnCapture = InOnCapture;
+    }
 
-    return InputOboeStream->requestStart() == oboe::Result::OK;
+    const oboe::Result Result = InputOboeStream->requestStart();
+    if (Result != oboe::Result::OK)
+    {
+        ReportCaptureError(static_cast<int32>(Result));
+        return false;
+    }
+    return true;
+}
+
+void FOboeAudioStream::onErrorAfterClose(oboe::AudioStream * /*oboeStream*/, oboe::Result Error)
+{
+    ReportCaptureError(static_cast<int32>(Error));
+}
+
+void FOboeAudioStream::ReportCaptureError(int32 ErrorCode)
+{
+    UE_LOG(LogAndroidAudioStream, Error, TEXT("Oboe capture error: %d"), ErrorCode);
+    AudioStreamErrorCallback ErrorCallback;
+    {
+        FScopeLock Lock(&ErrorCallbackCS);
+        ErrorCallback = OnCaptureError;
+    }
+    // Invoke outside the lock; Oboe runtime failures arrive on its error thread.
+    if (ErrorCallback)
+    {
+        ErrorCallback(ErrorCode);
+    }
 }
 
 bool FOboeAudioStream::StopCapture()
@@ -81,7 +119,11 @@ bool FOboeAudioStream::StopCapture()
 
 void FOboeAudioStream::OnAudioCapture(void *InBuffer, uint32 InBufferFrames, double StreamTime, bool bOverflow)
 {
-    OnCapture(static_cast<uint8 *>(InBuffer), InBufferFrames * 2);
+    FScopeLock Lock(&CaptureCallbackCS);
+    if (OnCapture)
+    {
+        OnCapture(static_cast<uint8 *>(InBuffer), InBufferFrames * 2);
+    }
 }
 
 } // namespace SGAISpeechRecognizer

@@ -59,10 +59,10 @@ using SpeechToTextErrorCallbackFn = std::function<void(int)>;
 using SpeechRecognizerConfigurationSettings = TMap<ESpeechRecognizerConfigurationSettings, FString>;
 
 /**
- * @interface ISpeechRecognizer
+ * @interface ISGAISpeechRecognizer
  * @brief Platform-agnostic interface for speech-to-text recognition engines.
  *
- * ISpeechRecognizer defines the contract that all platform-specific speech recognition
+ * ISGAISpeechRecognizer defines the contract that all platform-specific speech recognition
  * implementations must fulfill. This interface provides a unified API for:
  * - Initializing and destroying speech recognition engines
  * - Starting and stopping recognition sessions
@@ -93,25 +93,25 @@ using SpeechRecognizerConfigurationSettings = TMap<ESpeechRecognizerConfiguratio
  * @note This is a pure virtual interface - all methods must be implemented by derived classes.
  * @note Implementations should handle resource cleanup in both Destroy() and the destructor.
  *
- * @see USpeechRecognizer
- * @see USpeechProcessor
+ * @see USGAISpeechRecognizer
+ * @see USGAISpeechProcessor
  *
  * Example usage:
  * @code
- * TUniquePtr<ISpeechRecognizer> recognizer = GetPlatformSpecificRecognizer();
+ * TUniquePtr<ISGAISpeechRecognizer> recognizer = GetPlatformSpecificRecognizer();
  *
  * recognizer->Initialize([](bool success) {
  *     if (success) {
- *         UE_LOG(LogTemp, Log, TEXT("Recognizer initialized"));
+ *         UE_LOG(LogGame, Log, TEXT("Recognizer initialized"));
  *     }
  * });
  *
  * recognizer->Start(
- *     []() { UE_LOG(LogTemp, Log, TEXT("Started")); },
- *     []() { UE_LOG(LogTemp, Log, TEXT("Stopped")); },
- *     [](int error) { UE_LOG(LogTemp, Error, TEXT("Error: %d"), error); },
+ *     []() { UE_LOG(LogGame, Log, TEXT("Started")); },
+ *     []() { UE_LOG(LogGame, Log, TEXT("Stopped")); },
+ *     [](int error) { UE_LOG(LogGame, Error, TEXT("Error: %d"), error); },
  *     [](bool isFinal, const FString& text) {
- *         UE_LOG(LogTemp, Log, TEXT("Transcription: %s"), *text);
+ *         UE_LOG(LogGame, Log, TEXT("Transcription: %s"), *text);
  *     }
  * );
  *
@@ -123,7 +123,7 @@ using SpeechRecognizerConfigurationSettings = TMap<ESpeechRecognizerConfiguratio
  * recognizer->Destroy();
  * @endcode
  */
-class SGAISPEECHRECOGNIZER_API ISpeechRecognizer
+class SGAISPEECHRECOGNIZER_API ISGAISpeechRecognizer
 {
   public:
     /**
@@ -136,7 +136,7 @@ class SGAISPEECHRECOGNIZER_API ISpeechRecognizer
      * @note This is a pure virtual destructor, requiring an implementation even though it's =0.
      * @note Derived classes should call Destroy() before destruction if not already called.
      */
-    virtual ~ISpeechRecognizer() = 0;
+    virtual ~ISGAISpeechRecognizer() = 0;
 
     /**
      * @brief Initializes the speech recognition engine.
@@ -160,7 +160,7 @@ class SGAISPEECHRECOGNIZER_API ISpeechRecognizer
      * @see Destroy()
      * @see SetConfiguration()
      */
-    virtual bool Initialize(const FSpeechRecognizerSettings &Settings) = 0;
+    virtual bool Initialize(const FSGAISpeechRecognizerSettings &Settings) = 0;
 
     /**
      * @brief Destroys the speech recognition engine and releases all resources.
@@ -194,6 +194,9 @@ class SGAISPEECHRECOGNIZER_API ISpeechRecognizer
      *                        Receives a boolean indicating if the result is final, and
      *                        the transcribed text.
      *
+     * @return True if the start request was accepted, false if rejected.
+     *         Failures after acceptance are reported through OnError.
+     *
      * @note The recognizer must be initialized before calling this method.
      * @note Only one recognition session can be active at a time.
      * @note Callbacks may be invoked on background threads.
@@ -202,7 +205,7 @@ class SGAISPEECHRECOGNIZER_API ISpeechRecognizer
      * @see Stop()
      * @see ProcessAudio()
      */
-    virtual void Start(const SpeechToTextStartedCallbackFn &OnStarted, const SpeechToTextStoppedCallbackFn &OnStopped,
+    virtual bool Start(const SpeechToTextStartedCallbackFn &OnStarted, const SpeechToTextStoppedCallbackFn &OnStopped,
                        const SpeechToTextErrorCallbackFn &OnError,
                        const SpeechToTextEventCallbackFn &OnTranscription) = 0;
 
@@ -227,6 +230,7 @@ class SGAISPEECHRECOGNIZER_API ISpeechRecognizer
      *
      * @warning Ensure the audio format matches the recognizer's expectations.
      * @warning Do not call this method before Start() or after Stop().
+     * @warning Stop and drain external audio producers before calling Stop() or Destroy().
      *
      * @see Start()
      */
@@ -246,6 +250,7 @@ class SGAISPEECHRECOGNIZER_API ISpeechRecognizer
      * @note The OnStopped callback will be invoked after all processing completes.
      * @note This method is safe to call even if no session is active.
      * @note There may be a delay before the session fully stops.
+     * @note Callers must stop external audio producers and wait for in-flight ProcessAudio() calls first.
      *
      * @see Start()
      */

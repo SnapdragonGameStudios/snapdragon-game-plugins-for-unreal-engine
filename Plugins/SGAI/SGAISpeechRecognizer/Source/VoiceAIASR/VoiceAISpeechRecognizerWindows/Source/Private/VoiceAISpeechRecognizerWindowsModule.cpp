@@ -12,7 +12,7 @@
 /**
  *
  */
-TUniquePtr<ISpeechRecognizer> FVoiceAISpeechRecognizerWindowsModule::GetSpeechRecognizer()
+TUniquePtr<ISGAISpeechRecognizer> FVoiceAISpeechRecognizerWindowsModule::GetSpeechRecognizer()
 {
     return MakeUnique<VoiceAISpeechRecognizerWindows>();
 }
@@ -68,7 +68,7 @@ void FVoiceAISpeechRecognizerWindowsModule::StartupModule()
         _putenv(TCHAR_TO_UTF8(*env));
     }
 
-    const FString VoiceAILibDir = VoiceAIASR::GetBinariesPath();
+    const FString VoiceAILibDir = UQAIRTPlatformUtils::GetBinariesPath();
     WhisperLibLibraryHandle = LibUtils::Load("WhisperLib.dll", VoiceAILibDir);
     WhisperComponentLibraryHandle = LibUtils::Load("WhisperComponent.dll", VoiceAILibDir);
 #endif

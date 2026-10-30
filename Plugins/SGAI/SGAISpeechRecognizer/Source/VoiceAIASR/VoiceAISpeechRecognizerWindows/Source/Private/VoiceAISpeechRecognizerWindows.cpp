@@ -3,9 +3,10 @@
 
 #include "VoiceAISpeechRecognizerWindows.h"
 #include "CoreMinimal.h"
+#include "Interfaces/IPluginManager.h"
 #include "PathUtils.h"
 #include "QAIRTPlatformUtils.h"
-#include "SpeechRecognizer.h"
+#include "SGAISpeechRecognizer.h"
 #include "VoiceAIConstants.h"
 #include "Whisper.h"
 
@@ -13,7 +14,6 @@ DEFINE_LOG_CATEGORY(LogVoiceAIASRWindows)
 
 VoiceAISpeechRecognizerWindows::~VoiceAISpeechRecognizerWindows()
 {
-    ForceStop();
     Reset();
 }
 
@@ -90,8 +90,8 @@ void VoiceAISpeechRecognizerWindows::SetConfiguration(const SpeechRecognizerConf
 static FString GetModelsPath(FString OverridePath)
 {
     FString DefaultPath = FPaths::ConvertRelativePathToFull(
-            FPaths::Combine(*(IPluginManager::Get().FindPlugin("SpeechRecognizer")->GetBaseDir()),
-                            "Source/VoiceAI/ThirdParty/VoiceAIASRLib/models"));
+        FPaths::Combine(*(IPluginManager::Get().FindPlugin("SGAISpeechRecognizer")->GetBaseDir()),
+                        "Source/VoiceAIASR/ThirdParty/VoiceAIASRLib/models"));
 
     FString ModelsPath = OverridePath;
     if (OverridePath.IsEmpty())
@@ -111,7 +111,7 @@ static FString GetModelsPath(FString OverridePath)
 
 //
 //
-bool VoiceAISpeechRecognizerWindows::Initialize(const FSpeechRecognizerSettings &Settings)
+bool VoiceAISpeechRecognizerWindows::Initialize(const FSGAISpeechRecognizerSettings &Settings)
 {
     if (WhisperObj == nullptr)
     {
@@ -144,11 +144,12 @@ bool VoiceAISpeechRecognizerWindows::Initialize(const FSpeechRecognizerSettings 
 
         FString ModelsPath = GetModelsPath(Settings.ModelPath);
 
+        UE_LOG(LogVoiceAIASRWindows, Verbose, TEXT("Models Paths = %s"), *ModelsPath);
         ////pass paths
         std::map<std::string, std::string> input_map;
         input_map[VoiceAIConstants::KEY__PATH_ADSP] = TCHAR_TO_UTF8(*UQAIRTPlatformUtils::GetBinariesPath());
         input_map[VoiceAIConstants::KEY__PATH_VAD_MODEL] =
-            TCHAR_TO_UTF8(*FPaths::Combine(ModelsPath, VoiceAIConstants::SPEECH));
+            TCHAR_TO_UTF8(*FPaths::Combine(VoiceAIASR::GetAssetsPath(), VoiceAIConstants::VAD_MODEL));
         input_map[VoiceAIConstants::KEY__MODEL_FILE_ENCODER] =
             TCHAR_TO_UTF8(*FPaths::Combine(ModelsPath, VoiceAIConstants::ENCODER_FILE));
         input_map[VoiceAIConstants::KEY__MODEL_FILE_DECODER] =
@@ -168,6 +169,11 @@ bool VoiceAISpeechRecognizerWindows::Initialize(const FSpeechRecognizerSettings 
             UE_LOG(LogVoiceAIASRWindows, Error, TEXT("Whisper Init Failed"));
             Reset();
         }
+        else
+        {
+            UE_LOG(LogVoiceAIASRWindows, Verbose, TEXT("Whisper Init Success!!!"));
+        }
+
         return success;
     }
 
@@ -183,9 +189,9 @@ void VoiceAISpeechRecognizerWindows::Destroy()
 
 void VoiceAISpeechRecognizerWindows::Reset()
 {
+    ForceStop();
     if (WhisperObj != nullptr)
     {
-        WhisperObj->stop();
         WhisperObj->deInit();
         delete WhisperObj;
         WhisperObj = nullptr;
@@ -200,14 +206,14 @@ void VoiceAISpeechRecognizerWindows::Reset()
 
 //
 //
-void VoiceAISpeechRecognizerWindows::Start(const SpeechToTextStartedCallbackFn &OnStarted,
+bool VoiceAISpeechRecognizerWindows::Start(const SpeechToTextStartedCallbackFn &OnStarted,
                                            const SpeechToTextStoppedCallbackFn &OnStopped,
                                            const SpeechToTextErrorCallbackFn &OnError,
                                            const SpeechToTextEventCallbackFn &OnTranscription)
 {
     if ((WhisperObj != nullptr) && (InputStream == nullptr))
     {
-        ForceStop(); // TODO: is this reuqired.
+        ForceStop();
         this->OnEventCallback = OnTranscription;
         this->OnStartedCallback = OnStarted;
         this->OnStoppedCallback = OnStopped;
@@ -215,14 +221,16 @@ void VoiceAISpeechRecognizerWindows::Start(const SpeechToTextStartedCallbackFn &
 
         InputStream = new WhisperFunction::InputStream();
         WhisperObj->start(this->InputStream);
+        return true;
     }
+    return false;
 }
 
 //
 //
 bool VoiceAISpeechRecognizerWindows::ProcessAudio(const uint8 *bytes, const uint32 numBytes)
 {
-    if (InputStream != nullptr)
+    if (InputStream != nullptr && numBytes > 0 && bytes != nullptr)
     {
         InputStream->write((uint8 *)(bytes), 0, numBytes);
         return true;
@@ -315,7 +323,10 @@ void VoiceAISpeechRecognizerWindows::OnTranscription(const std::map<std::string,
 
     if (Text.Len() > 0)
     {
-        this->OnEventCallback(bIsFinal, Text);
+        if (this->OnEventCallback)
+        {
+            this->OnEventCallback(bIsFinal, Text);
+        }
     }
 }
 
@@ -327,12 +338,18 @@ void VoiceAISpeechRecognizerWindows::OnEvent(const int Event)
     if (Event == VoiceAIConstants::EVENT_SPEECH_STARTED)
     {
         bHasStarted = true;
-        this->OnStartedCallback();
+        if (this->OnStartedCallback)
+        {
+            this->OnStartedCallback();
+        }
     }
     else if (Event == VoiceAIConstants::EVENT_SPEECH_STOPPED)
     {
         bHasStarted = false;
-        this->OnStoppedCallback();
+        if (this->OnStoppedCallback)
+        {
+            this->OnStoppedCallback();
+        }
     }
     else
     {
@@ -345,7 +362,10 @@ void VoiceAISpeechRecognizerWindows::OnEvent(const int Event)
 void VoiceAISpeechRecognizerWindows::OnError(const int Error)
 {
     bHasStarted = false;
-    this->OnErrorCallback(Error);
+    if (this->OnErrorCallback)
+    {
+        this->OnErrorCallback(Error);
+    }
 }
 
 //
@@ -361,6 +381,11 @@ VoiceAISpeechRecognizerWindows::FWhisperResponseListenerImpl::FWhisperResponseLi
 void VoiceAISpeechRecognizerWindows::FWhisperResponseListenerImpl::onTranscription(
     const std::map<std::string, std::string> &Results)
 {
+    for (const auto &pair : Results)
+    {
+        UE_LOG(LogVoiceAIASRWindows, Verbose, TEXT("onTranscription[%hs] = %hs"), pair.first.c_str(),
+               pair.second.c_str());
+    }
     if (Parent != nullptr)
     {
         Parent->OnTranscription(Results);
@@ -371,6 +396,7 @@ void VoiceAISpeechRecognizerWindows::FWhisperResponseListenerImpl::onTranscripti
 //
 void VoiceAISpeechRecognizerWindows::FWhisperResponseListenerImpl::onEvent(int Event)
 {
+    UE_LOG(LogVoiceAIASRWindows, Verbose, TEXT("onEvent %d"), Event);
     if (Parent != nullptr)
     {
         Parent->OnEvent(Event);
@@ -381,6 +407,7 @@ void VoiceAISpeechRecognizerWindows::FWhisperResponseListenerImpl::onEvent(int E
 //
 void VoiceAISpeechRecognizerWindows::FWhisperResponseListenerImpl::onError(int Error)
 {
+    UE_LOG(LogVoiceAIASRWindows, Verbose, TEXT("onError %d"), Error);
     if (Parent != nullptr)
     {
         Parent->OnError(Error);

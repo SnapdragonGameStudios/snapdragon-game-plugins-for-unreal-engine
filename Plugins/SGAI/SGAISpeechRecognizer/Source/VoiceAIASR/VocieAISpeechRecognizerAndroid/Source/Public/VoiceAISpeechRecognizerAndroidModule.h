@@ -3,12 +3,12 @@
 
 #pragma once
 
-#include "ISpeechRecognizerModuleInterface.h"
+#include "ISGAISpeechRecognizerModuleInterface.h"
 
-class FVoiceAISpeechRecognizerAndroidModule : public ISpeechRecognizerModuleInterface
+class FVoiceAISpeechRecognizerAndroidModule : public ISGAISpeechRecognizerModuleInterface
 {
   public:
     virtual void StartupModule() override;
     virtual void ShutdownModule() override;
-    TUniquePtr<ISpeechRecognizer> GetSpeechRecognizer() override;
+    TUniquePtr<ISGAISpeechRecognizer> GetSpeechRecognizer() override;
 };

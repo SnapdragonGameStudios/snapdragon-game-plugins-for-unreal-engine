@@ -10,6 +10,7 @@
 //
 void FSGAISpeechRecognizerModule::StartupModule()
 {
+    FModuleManager::Get().LoadModuleChecked(TEXT("Voice"));
 }
 
 //

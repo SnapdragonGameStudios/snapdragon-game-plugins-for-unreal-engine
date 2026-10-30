@@ -5,13 +5,15 @@
 
 #include "AudioBufferQueue.h"
 #include "CoreMinimal.h"
-#include "ISpeechRecognizer.h"
+#include "ISGAISpeechRecognizer.h"
 #include "Wrappers/WhisperJava.h"
 #include "Wrappers/WhisperResponseListenerNativeProxyJava.h"
 
 DECLARE_LOG_CATEGORY_EXTERN(LogVoiceAIASRAndroid, Log, All)
 
-class VoiceAISpeechRecognizerAndroid : public ISpeechRecognizer, public IWhisperResponseListener, public IInputStream
+class VoiceAISpeechRecognizerAndroid : public ISGAISpeechRecognizer,
+                                       public IWhisperResponseListener,
+                                       public IInputStream
 {
     TUniquePtr<FWhisperResponseListenerNativeProxy> WhisperResponseListenerObj;
     TUniquePtr<FWhisperJava> WhisperObj;
@@ -34,7 +36,7 @@ class VoiceAISpeechRecognizerAndroid : public ISpeechRecognizer, public IWhisper
     /**
      *
      */
-    virtual bool Initialize(const FSpeechRecognizerSettings &Settings) override;
+    virtual bool Initialize(const FSGAISpeechRecognizerSettings &Settings) override;
 
     /**
      *
@@ -44,7 +46,7 @@ class VoiceAISpeechRecognizerAndroid : public ISpeechRecognizer, public IWhisper
     /**
      *
      */
-    virtual void Start(const SpeechToTextStartedCallbackFn &, const SpeechToTextStoppedCallbackFn &,
+    virtual bool Start(const SpeechToTextStartedCallbackFn &, const SpeechToTextStoppedCallbackFn &,
                        const SpeechToTextErrorCallbackFn &, const SpeechToTextEventCallbackFn &) override;
 
     /**

@@ -9,5 +9,5 @@ namespace VoiceAIASR
 {
 //
 //
-FString GetBinariesPath();
+FString GetAssetsPath();
 } // namespace VoiceAIASR

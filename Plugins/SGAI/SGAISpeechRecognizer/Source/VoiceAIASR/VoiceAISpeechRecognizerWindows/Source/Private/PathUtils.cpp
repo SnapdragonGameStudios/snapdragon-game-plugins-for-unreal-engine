@@ -8,20 +8,22 @@
 
 namespace VoiceAIASR
 {
-//
-//
-FString GetBinariesPath()
+FString GetPluginBaseDir()
+{
+    return FPaths::ConvertRelativePathToFull(*(IPluginManager::Get().FindPlugin("SGAISpeechRecognizer")->GetBaseDir()));
+}
+
+FString GetAssetsPath()
 {
     FString platform_sub_dir;
 #if PLATFORM_WINDOWS
 #if defined(_M_ARM64)
-    platform_sub_dir = "aarch64-windows-msvc";
+    platform_sub_dir = "arm64_win";
 #else
-    platform_sub_dir = UQAIRTPlatformUtils::IsARM64Host() ? "arm64ec-windows-msvc" : "x86_64-windows-msvc";
+    platform_sub_dir = "arm64ec_win";
 #endif
 #endif
-    return FPaths::ConvertRelativePathToFull(
-        FPaths::Combine(*(IPluginManager::Get().FindPlugin("SpeechRecognizer")->GetBaseDir()),
-                        "Source/VoiceAI/ThirdParty/VoiceAIASRLib/lib", *platform_sub_dir));
+
+    return FPaths::Combine(GetPluginBaseDir(), "Source/VoiceAIASR/ThirdParty/VoiceAIASRLib/assets", *platform_sub_dir);
 }
 } // namespace VoiceAIASR

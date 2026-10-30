@@ -91,7 +91,8 @@ static TUniquePtr<FWhisperBuilder> GetWhisperBuilder(const SpeechRecognizerConfi
 //
 static FString GetModelsPath(FString OverridePath)
 {
-    FString DefaultPath = IFileManager::Get().ConvertToAbsolutePathForExternalAppForRead(*(FPaths::ProjectDir() / "models"));
+    FString DefaultPath =
+        IFileManager::Get().ConvertToAbsolutePathForExternalAppForRead(*(FPaths::ProjectDir() / "models"));
 
     FString ModelsPath = OverridePath;
     if (OverridePath.IsEmpty())
@@ -111,7 +112,7 @@ static FString GetModelsPath(FString OverridePath)
 
 //
 //
-bool VoiceAISpeechRecognizerAndroid::Initialize(const FSpeechRecognizerSettings &Settings)
+bool VoiceAISpeechRecognizerAndroid::Initialize(const FSGAISpeechRecognizerSettings &Settings)
 {
     Reset();
 
@@ -200,7 +201,8 @@ void VoiceAISpeechRecognizerAndroid::OnRecordingStopped()
 
 void VoiceAISpeechRecognizerAndroid::OnFinished()
 {
-    if (WhisperObj != nullptr) {
+    if (WhisperObj != nullptr)
+    {
         WhisperObj->Stop();
     }
 }
@@ -219,22 +221,22 @@ void VoiceAISpeechRecognizerAndroid::OnSpeechEnd()
 
 int VoiceAISpeechRecognizerAndroid::Read(uint8 *arr, int offset, int length)
 {
-    if (AudioBufferQueue != nullptr)
+    if (AudioBufferQueue != nullptr && arr != nullptr && offset >= 0 && length > 0)
     {
-        AudioBufferQueue->read(arr, length);
+        return AudioBufferQueue->read(arr + offset, length) ? length : 0;
     }
 
-    return length;
+    return 0;
 }
 
 //
 //
-void VoiceAISpeechRecognizerAndroid::Start(const SpeechToTextStartedCallbackFn &OnStartedCallbackFn,
+bool VoiceAISpeechRecognizerAndroid::Start(const SpeechToTextStartedCallbackFn &OnStartedCallbackFn,
                                            const SpeechToTextStoppedCallbackFn &OnStoppedCallbackFn,
                                            const SpeechToTextErrorCallbackFn &OnErrorCallbackFn,
                                            const SpeechToTextEventCallbackFn &OnTranscriptionCallbackFn)
 {
-    if (WhisperObj != nullptr)
+    if (WhisperObj != nullptr && InputStreamObj != nullptr && AudioBufferQueue != nullptr)
     {
         ForceStop();
         if (AudioBufferQueue != nullptr)
@@ -247,23 +249,25 @@ void VoiceAISpeechRecognizerAndroid::Start(const SpeechToTextStartedCallbackFn &
         this->OnErrorCallback = OnErrorCallbackFn;
 
         WhisperObj->Start(InputStreamObj.Get());
+        return true;
     }
     else
     {
         UE_LOG(LogVoiceAIASRAndroid, Warning, TEXT("VoiceAI::Start called without Connecting. OR without Stopping."));
     }
+    return false;
 }
 
 //
 //
 bool VoiceAISpeechRecognizerAndroid::ProcessAudio(const uint8 *bytes, const uint32 numBytes)
 {
-    if (AudioBufferQueue != nullptr)
+    if (AudioBufferQueue != nullptr && bytes != nullptr && numBytes > 0)
     {
         AudioBufferQueue->ProcessAudio(bytes, numBytes);
+        return true;
     }
 
-    //
     return false;
 }
 
@@ -291,6 +295,9 @@ void VoiceAISpeechRecognizerAndroid::OnTranscription(const std::string &transcri
 {
     if (transcription.length() > 0)
     {
-        this->OnTranscriptionCallback(finalized, transcription.c_str());
+        if (this->OnTranscriptionCallback)
+        {
+            this->OnTranscriptionCallback(finalized, transcription.c_str());
+        }
     }
 }

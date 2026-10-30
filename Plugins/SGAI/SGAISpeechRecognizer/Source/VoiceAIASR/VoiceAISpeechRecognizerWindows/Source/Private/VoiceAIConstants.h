@@ -7,6 +7,7 @@ namespace VoiceAIConstants
 {
 constexpr int EVENT_SPEECH_STARTED = 100;
 constexpr int EVENT_SPEECH_STOPPED = 101;
+constexpr int EVENT_SPEECH_FINISHED = 102;
 constexpr int ERROR_NO_INITIALIZED = 200;
 constexpr int ERROR_PARAMS_INVALID = 201;
 constexpr int ERROR_NO_SPEECH_TIMEOUT = 202;
@@ -23,8 +24,7 @@ constexpr const char *FALSE = "0";
 
 constexpr const char *KEY__IS_FINAL = "is_final";
 constexpr const char *KEY__TRANSCRIPTION = "transcription";
-
-constexpr const char *SPEECH = "/speech_float.eai";
+constexpr const char *VAD_MODEL = "/nnvad_model.dll";
 constexpr const char *ENCODER_FILE = "/encoder.bin";
 constexpr const char *DECODER_FILE = "/decoder.bin";
 constexpr const char *VOCAB = "/vocab.bin";

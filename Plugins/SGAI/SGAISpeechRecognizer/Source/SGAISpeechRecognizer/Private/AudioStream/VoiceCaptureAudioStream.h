@@ -4,6 +4,8 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "HAL/Runnable.h"
+#include "HAL/ThreadSafeBool.h"
 #include "IAudioStream.h"
 #include "Interfaces/VoiceCapture.h"
 
@@ -15,6 +17,7 @@ class SGAISPEECHRECOGNIZER_API FVoiceCaptureAudioStream : public SGAISpeechRecog
     FCriticalSection CS;
     //
     SGAISpeechRecognizer::IAudioStream::AudioStreamCallback OnDataAvailable = nullptr;
+    AudioStreamErrorCallback OnCaptureError;
 
     //
     FEvent *event = nullptr;
@@ -40,6 +43,7 @@ class SGAISPEECHRECOGNIZER_API FVoiceCaptureAudioStream : public SGAISpeechRecog
     virtual bool OpenStream() override;
     virtual void CloseStream() override;
     virtual bool StopCapture() override;
-    virtual bool StartCapture(const SGAISpeechRecognizer::IAudioStream::AudioStreamCallback &func) override;
+    virtual bool StartCapture(const SGAISpeechRecognizer::IAudioStream::AudioStreamCallback &func,
+                              AudioStreamErrorCallback OnError = nullptr) override;
 };
 } // namespace SGAISpeechRecognizer

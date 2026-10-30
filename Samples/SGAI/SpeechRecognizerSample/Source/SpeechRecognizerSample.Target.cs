@@ -1,7 +1,5 @@
+// Copyright (c) Qualcomm Innovation Center, Inc. All rights reserved.
 // SPDX-License-Identifier: BSD-3-Clause
-
-// Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
-// All rights reserved.
 
 using UnrealBuildTool;
 
@@ -10,7 +8,10 @@ public class SpeechRecognizerSampleTarget : TargetRules
     public SpeechRecognizerSampleTarget(TargetInfo Target) : base(Target)
     {
         Type = TargetType.Game;
-        DefaultBuildSettings = BuildSettingsVersion.V5;
+
+        System.Environment.SetEnvironmentVariable("ENABLE_SGAI_VOICEAIASR_PROVIDER", "1");
+
+        DefaultBuildSettings = BuildSettingsVersion.Latest;
         bOverrideBuildEnvironment = true;
         StaticAllocator = StaticAllocatorType.Ansi;
         ExtraModuleNames.Add("SpeechRecognizerSample");

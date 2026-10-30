@@ -23,14 +23,6 @@
         "Win64",
         "Android"
       ]
-    },
-    {
-      "Name": "VoiceAISpeechRecognizerAndroid",
-      "Type": "Runtime",
-      "LoadingPhase": "None",
-      "PlatformAllowList": [
-        "Android"
-      ]
     }
   ],
   "Plugins": [
@@ -40,7 +32,8 @@
     },
     {
       "Name": "QAIRT",
-      "Enabled": true
+      "Enabled": true,
+	  "Optional": true
     }
   ]
 }

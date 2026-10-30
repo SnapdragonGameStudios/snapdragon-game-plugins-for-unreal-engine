@@ -4,13 +4,13 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "ISpeechRecognizer.h"
+#include "ISGAISpeechRecognizer.h"
 #include "InputStream.h"
 #include "Whisper.h"
 
 DECLARE_LOG_CATEGORY_EXTERN(LogVoiceAIASRWindows, Log, All)
 
-class VoiceAISpeechRecognizerWindows : public ISpeechRecognizer
+class VoiceAISpeechRecognizerWindows : public ISGAISpeechRecognizer
 {
     /**
      * Whisper Listener
@@ -63,9 +63,7 @@ class VoiceAISpeechRecognizerWindows : public ISpeechRecognizer
      */
     WhisperFunction::Whisper *WhisperObj = nullptr;
 
-    /**
-     *
-     */
+    // The owner serializes lifecycle calls and drains audio producers before Stop/Destroy.
     WhisperFunction::InputStream *InputStream = nullptr;
 
   public:
@@ -74,7 +72,7 @@ class VoiceAISpeechRecognizerWindows : public ISpeechRecognizer
     /**
      *
      */
-    virtual bool Initialize(const FSpeechRecognizerSettings &Configuration) override;
+    virtual bool Initialize(const FSGAISpeechRecognizerSettings &Configuration) override;
 
     /**
      *
@@ -84,7 +82,7 @@ class VoiceAISpeechRecognizerWindows : public ISpeechRecognizer
     /**
      *
      */
-    virtual void Start(const SpeechToTextStartedCallbackFn &, const SpeechToTextStoppedCallbackFn &,
+    virtual bool Start(const SpeechToTextStartedCallbackFn &, const SpeechToTextStoppedCallbackFn &,
                        const SpeechToTextErrorCallbackFn &, const SpeechToTextEventCallbackFn &) override;
 
     void InjectSilence(float TimeInSeconds);

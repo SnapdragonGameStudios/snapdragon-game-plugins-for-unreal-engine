@@ -55,7 +55,7 @@ class FAudioBufferQueue
         dataAvailable.notify_one();
     }
 
-    void read(uint8_t *dest, size_t length)
+    bool read(uint8_t *dest, size_t length)
     {
         std::unique_lock<std::mutex> lock(mutex);
 
@@ -74,6 +74,7 @@ class FAudioBufferQueue
 
         readIndex = (readIndex + length) % capacity;
         dataSize -= length;
+        return true;
     }
 
   private:

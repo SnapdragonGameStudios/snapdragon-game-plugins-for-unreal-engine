@@ -23,7 +23,7 @@ enum class ESpeechRecognizerConfigurationSettings : uint8
 };
 
 USTRUCT(BlueprintType)
-struct SGAISPEECHRECOGNIZER_API FSpeechRecognizerSettings
+struct SGAISPEECHRECOGNIZER_API FSGAISpeechRecognizerSettings
 {
     GENERATED_BODY()
 

@@ -5,15 +5,15 @@
 
 #include "CoreMinimal.h"
 #include "IAudioStream.h"
-#include "SpeechRecognizer.h"
+#include "SGAISpeechRecognizer.h"
 
-#include "SpeechProcessor.generated.h"
+#include "SGAISpeechProcessor.generated.h"
 
 /**
- * @class USpeechProcessor
+ * @class USGAISpeechProcessor
  * @brief High-level processor that integrates voice capture and speech recognition.
  *
- * USpeechProcessor provides a unified interface for capturing audio from a microphone
+ * USGAISpeechProcessor provides a unified interface for capturing audio from a microphone
  * and processing it through the speech recognition engine. It manages the lifecycle
  * of both the voice capture worker and coordinating audio data flow from the worker
  * to the recognizer.
@@ -23,21 +23,20 @@
  * - Coordinating audio data transfer to the speech recognizer
  * - Providing Blueprint-accessible methods for easy integration
  *
- * @see USpeechRecognizer
+ * @see USGAISpeechRecognizer
  * @see SGAISpeechRecognizer::VoiceCaptureWorker
  *
  * Example usage:
  * @code
- * USpeechProcessor* Processor = NewObject<USpeechProcessor>();
+ * USGAISpeechProcessor* Processor = NewObject<USGAISpeechProcessor>();
  * Processor->Initialize(SpeechRecognizerInstance);
  * Processor->StartCapture(OnStarted, OnStopped, OnError, OnTranscription);
  * // ... later ...
- * Processor->StopCapture();
  * Processor->Uninitialize();
  * @endcode
  */
 UCLASS(Blueprintable, ClassGroup = (Custom), meta = (BlueprintSpawnableComponent))
-class SGAISPEECHRECOGNIZER_API USpeechProcessor : public UObject
+class SGAISPEECHRECOGNIZER_API USGAISpeechProcessor : public UObject
 {
     GENERATED_BODY()
 
@@ -49,35 +48,37 @@ class SGAISPEECHRECOGNIZER_API USpeechProcessor : public UObject
      * This method must be called before starting audio capture. The speech recognizer
      * should already be initialized before being passed to this method.
      *
-     * @param speechRecgonizer Pointer to an initialized USpeechRecognizer instance that
+     * @param speechRecgonizer Pointer to an initialized USGAISpeechRecognizer instance that
      *                         will process the captured audio data.
      *
      * @return True if initialization was successful, false otherwise.
      *
      * @note The speech processor maintains a reference to the provided speech recognizer.
-     * @note This method should only be called once per processor instance.
+     * @note Call Uninitialize before initializing this processor again.
      *
      * @warning Ensure the speech recognizer remains valid for the lifetime of this processor.
      *
      * @see Uninitialize()
-     * @see USpeechRecognizer::Initialize()
+     * @see USGAISpeechRecognizer::Initialize()
      */
-    UFUNCTION(BlueprintCallable)
-    bool Initialize(USpeechRecognizer *speechRecgonizer);
+    UFUNCTION(BlueprintCallable, Category = "SGAI|SpeechProcessor")
+    bool Initialize(USGAISpeechRecognizer *speechRecgonizer);
 
     /**
      * @brief Uninitializes the speech processor and releases resources.
      *
-     * Stops any active audio capture, cleans up the voice capture worker, and
-     * releases the reference to the speech recognizer. This method should be called
-     * when speech processing is no longer needed.
+     * Closes audio capture and drains its callbacks, releases the capture worker,
+     * requests asynchronous recognition stop, and clears the recognizer reference.
+     * This does not uninitialize the caller-owned recognizer.
      *
      * @note This method is safe to call multiple times.
      * @note Any active capture will be stopped automatically.
+     * @note The processor can be initialized again after this call.
+     * @note Starting recognition again may be rejected until the previous stop completes.
      *
      * @see Initialize()
      */
-    UFUNCTION(BlueprintCallable)
+    UFUNCTION(BlueprintCallable, Category = "SGAI|SpeechProcessor")
     void Uninitialize();
 
     /**
@@ -128,7 +129,7 @@ class SGAISPEECHRECOGNIZER_API USpeechProcessor : public UObject
      * @see StopCapture()
      * @see Initialize()
      */
-    UFUNCTION(BlueprintCallable)
+    UFUNCTION(BlueprintCallable, Category = "SGAI|SpeechProcessor")
     void StartCapture(const FOnSpeechToTextStartedDelegate &OnStarted, const FOnSpeechToTextStoppedDelegate &OnStopped,
                       const FOnSpeechToTextErrorDelegate &OnError,
                       const FOnSpeechToTextTranscriptionDelegate &OnAudioCapture);
@@ -146,7 +147,7 @@ class SGAISPEECHRECOGNIZER_API USpeechProcessor : public UObject
      *
      * @see StartCapture()
      */
-    UFUNCTION(BlueprintCallable)
+    UFUNCTION(BlueprintCallable, Category = "SGAI|SpeechProcessor")
     void StopCapture();
 
   private:
@@ -158,14 +159,14 @@ class SGAISPEECHRECOGNIZER_API USpeechProcessor : public UObject
      * the game thread. The worker feeds captured audio to the speech recognizer
      * for processing.
      *
-     * @note This is created during StartCapture and destroyed during StopCapture or Uninitialize.
+     * @note Created during Initialize and released during Uninitialize.
      */
     TUniquePtr<SGAISpeechRecognizer::IAudioStream> audioStream = nullptr;
 
     /**
      * @brief Reference to the speech recognizer that processes captured audio.
      *
-     * This object pointer maintains a reference to the USpeechRecognizer instance
+     * This object pointer maintains a reference to the USGAISpeechRecognizer instance
      * that was provided during initialization. The speech recognizer receives audio
      * data from the voice capture worker and converts it to text transcriptions.
      *
@@ -173,5 +174,5 @@ class SGAISPEECHRECOGNIZER_API USpeechProcessor : public UObject
      * @note The UPROPERTY macro ensures proper garbage collection handling.
      */
     UPROPERTY()
-    TObjectPtr<USpeechRecognizer> SpeechRecognizerObj = nullptr;
+    TObjectPtr<USGAISpeechRecognizer> SpeechRecognizerObj = nullptr;
 };

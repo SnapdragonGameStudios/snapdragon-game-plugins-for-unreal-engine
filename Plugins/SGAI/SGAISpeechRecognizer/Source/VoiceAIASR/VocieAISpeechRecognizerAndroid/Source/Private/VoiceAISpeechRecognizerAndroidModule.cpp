@@ -8,7 +8,7 @@
 
 #define LOCTEXT_NAMESPACE "FVoiceAISpeechRecognizerAndroidModule"
 
-TUniquePtr<ISpeechRecognizer> FVoiceAISpeechRecognizerAndroidModule::GetSpeechRecognizer()
+TUniquePtr<ISGAISpeechRecognizer> FVoiceAISpeechRecognizerAndroidModule::GetSpeechRecognizer()
 {
     return MakeUnique<VoiceAISpeechRecognizerAndroid>();
 }

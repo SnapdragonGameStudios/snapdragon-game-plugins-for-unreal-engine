@@ -5,7 +5,7 @@
 
 #include "AudioCaptureCore.h"
 #include "Interfaces/VoiceCapture.h"
-#include "SpeechRecognizer.h"
+#include "SGAISpeechRecognizer.h"
 #include "VoiceModule.h"
 
 namespace SGAISpeechRecognizer
@@ -31,6 +31,8 @@ bool FVoiceCaptureAudioStream::Init()
 //
 void FVoiceCaptureAudioStream::Stop()
 {
+    UE_LOG(LogSpeechRecognizer, VeryVerbose, TEXT("VoiceCaptureAudioStream: stop requested."));
+
     bExit = true;
     bStopCapture = true;
     if (event != nullptr)
@@ -43,12 +45,16 @@ void FVoiceCaptureAudioStream::Stop()
 // Called after thread has finished. Performing cleanup
 void FVoiceCaptureAudioStream::Exit()
 {
+    UE_LOG(LogSpeechRecognizer, VeryVerbose, TEXT("VoiceCaptureAudioStream: worker thread exiting."));
+
     bExit = false;
     bStopCapture = false;
 }
 
 bool FVoiceCaptureAudioStream::OpenStream()
 {
+    UE_LOG(LogSpeechRecognizer, VeryVerbose, TEXT("VoiceCaptureAudioStream: opening stream."));
+
     bExit = false;
     bStopCapture = false;
 
@@ -58,14 +64,24 @@ bool FVoiceCaptureAudioStream::OpenStream()
         if (event != nullptr)
         {
             thread = FRunnableThread::Create(this, TEXT("VoiceCaptureAudioStreamThread"));
+            if (thread == nullptr)
+            {
+                UE_LOG(LogSpeechRecognizer, Error, TEXT("VoiceCaptureAudioStream: failed to create worker thread."));
+                FPlatformProcess::ReturnSynchEventToPool(event);
+                event = nullptr;
+            }
         }
     }
 
-    return true;
+    const bool bOpened = thread != nullptr;
+    UE_LOG(LogSpeechRecognizer, VeryVerbose, TEXT("VoiceCaptureAudioStream: open completed; success=%d."), bOpened);
+    return bOpened;
 }
 
 void FVoiceCaptureAudioStream::CloseStream()
 {
+    UE_LOG(LogSpeechRecognizer, VeryVerbose, TEXT("VoiceCaptureAudioStream: closing stream."));
+
     Stop();
     if (thread != nullptr)
     {
@@ -76,17 +92,35 @@ void FVoiceCaptureAudioStream::CloseStream()
 
     FPlatformProcess::ReturnSynchEventToPool(event);
     event = nullptr;
+
+    UE_LOG(LogSpeechRecognizer, VeryVerbose, TEXT("VoiceCaptureAudioStream: close completed."));
 }
 
 //
 // StartCapture
-bool FVoiceCaptureAudioStream::StartCapture(const IAudioStream::AudioStreamCallback &func)
+bool FVoiceCaptureAudioStream::StartCapture(const IAudioStream::AudioStreamCallback &func,
+                                            AudioStreamErrorCallback OnError)
 {
+    UE_LOG(LogSpeechRecognizer, VeryVerbose, TEXT("VoiceCaptureAudioStream: start capture requested."));
+
+    if (event == nullptr || thread == nullptr)
+    {
+        UE_LOG(LogSpeechRecognizer, Warning,
+               TEXT("VoiceCaptureAudioStream: start capture rejected; stream is not open."));
+        if (OnError)
+        {
+            OnError(-1);
+        }
+        return false;
+    }
+
     FScopeLock Lock(&CS);
     this->OnDataAvailable = func;
+    OnCaptureError = MoveTemp(OnError);
     bStopCapture = false;
     event->Trigger();
 
+    UE_LOG(LogSpeechRecognizer, VeryVerbose, TEXT("VoiceCaptureAudioStream: start capture accepted."));
     return true;
 }
 
@@ -94,16 +128,22 @@ bool FVoiceCaptureAudioStream::StartCapture(const IAudioStream::AudioStreamCallb
 //
 bool FVoiceCaptureAudioStream::StopCapture()
 {
+    UE_LOG(LogSpeechRecognizer, VeryVerbose, TEXT("VoiceCaptureAudioStream: stop capture requested."));
+
     bStopCapture = true;
     return true;
 }
 
-uint32 ReadAllBytes(TSharedPtr<IVoiceCapture, ESPMode::ThreadSafe> &VoiceCapture, TArray<uint8> &VoiceData,
-                    const int VoiceDataSize, IAudioStream::AudioStreamCallback &OnDataAvailableCallback)
+bool ReadAllBytes(TSharedPtr<IVoiceCapture, ESPMode::ThreadSafe> &VoiceCapture, TArray<uint8> &VoiceData,
+                  const int VoiceDataSize, IAudioStream::AudioStreamCallback &OnDataAvailableCallback)
 {
     uint32 BytesAvailable = 0;
 
     EVoiceCaptureState::Type captureState = VoiceCapture->GetCaptureState(BytesAvailable);
+    if (captureState != EVoiceCaptureState::Ok && captureState != EVoiceCaptureState::NoData)
+    {
+        return false;
+    }
     if (captureState == EVoiceCaptureState::Type::Ok)
     {
         int32 Remaining = BytesAvailable;
@@ -122,21 +162,28 @@ uint32 ReadAllBytes(TSharedPtr<IVoiceCapture, ESPMode::ThreadSafe> &VoiceCapture
             }
             else
             {
+                if (state != EVoiceCaptureState::Ok && state != EVoiceCaptureState::NoData)
+                {
+                    return false;
+                }
                 break;
             }
         }
     }
 
-    return 0;
+    return true;
 }
 
 //
 //
 uint32 FVoiceCaptureAudioStream::Run()
 {
+    const uint32 ThreadId = FPlatformTLS::GetCurrentThreadId();
+    UE_LOG(LogSpeechRecognizer, VeryVerbose, TEXT("VoiceCaptureAudioStream: worker thread started; thread=%u."),
+           ThreadId);
+
     TArray<uint8> VoiceData;
-    TSharedPtr<IVoiceCapture, ESPMode::ThreadSafe> VoiceCapture =
-        FVoiceModule::Get().CreateVoiceCapture("", PCM_SAMPLE_RATE, NUM_CHANNELS);
+    TSharedPtr<IVoiceCapture, ESPMode::ThreadSafe> VoiceCapture = nullptr;
 
     while (true)
     {
@@ -144,23 +191,72 @@ uint32 FVoiceCaptureAudioStream::Run()
 
         if (bExit)
         {
+            UE_LOG(LogSpeechRecognizer, VeryVerbose,
+                   TEXT("VoiceCaptureAudioStream: worker received exit request; thread=%u."), ThreadId);
             break;
         }
 
         SGAISpeechRecognizer::IAudioStream::AudioStreamCallback OnDataAvailableCallback = nullptr;
+        AudioStreamErrorCallback OnErrorCallback;
 
         {
             FScopeLock Lock(&CS);
             OnDataAvailableCallback = this->OnDataAvailable;
+            OnErrorCallback = OnCaptureError;
+        }
+
+        if (bStopCapture)
+        {
+            continue;
+        }
+
+        // Create on demand so failures can be reported to the current request and retried later.
+        if (!VoiceCapture && FVoiceModule::IsAvailable() && FVoiceModule::Get().IsVoiceEnabled())
+        {
+            VoiceCapture = FVoiceModule::Get().CreateVoiceCapture("", PCM_SAMPLE_RATE, NUM_CHANNELS);
+        }
+        if (!VoiceCapture)
+        {
+            UE_LOG(LogSpeechRecognizer, Error,
+                   TEXT("VoiceCaptureAudioStream: microphone unavailable or voice capture disabled; thread=%u."),
+                   ThreadId);
+            if (OnErrorCallback)
+            {
+                OnErrorCallback(-1);
+            }
+            continue;
         }
 
         {
             if (VoiceCapture != nullptr)
             {
-                uint32 VoiceDataSize = VoiceCapture->GetBufferSize();
+                const int32 VoiceDataSize = VoiceCapture->GetBufferSize();
+                if (VoiceDataSize <= 0)
+                {
+                    UE_LOG(LogSpeechRecognizer, Error,
+                           TEXT("VoiceCaptureAudioStream: invalid microphone buffer size=%d; thread=%u."),
+                           VoiceDataSize, ThreadId);
+                    VoiceCapture.Reset();
+                    if (OnErrorCallback)
+                    {
+                        OnErrorCallback(-1);
+                    }
+                    continue;
+                }
                 VoiceData.SetNum(VoiceDataSize);
-                VoiceCapture->Start();
+                if (!VoiceCapture->Start())
+                {
+                    UE_LOG(LogSpeechRecognizer, Error,
+                           TEXT("VoiceCaptureAudioStream: microphone failed to start; thread=%u."), ThreadId);
+                    VoiceCapture.Reset();
+                    if (OnErrorCallback)
+                    {
+                        OnErrorCallback(-1);
+                    }
+                    continue;
+                }
 
+                bool bCaptureFailed = false;
                 while (true)
                 {
                     if (bExit || bStopCapture)
@@ -168,16 +264,36 @@ uint32 FVoiceCaptureAudioStream::Run()
                         break;
                     }
 
-                    ReadAllBytes(VoiceCapture, VoiceData, VoiceDataSize, OnDataAvailableCallback);
+                    if (!ReadAllBytes(VoiceCapture, VoiceData, VoiceDataSize, OnDataAvailableCallback))
+                    {
+                        bCaptureFailed = true;
+                        break;
+                    }
                     FPlatformProcess::Sleep(VOICE_CAPTURE_DELAY);
                 }
 
-                ReadAllBytes(VoiceCapture, VoiceData, VoiceDataSize, OnDataAvailableCallback);
+                if (!bCaptureFailed)
+                {
+                    ReadAllBytes(VoiceCapture, VoiceData, VoiceDataSize, OnDataAvailableCallback);
+                }
                 VoiceCapture->Stop();
+                if (bCaptureFailed)
+                {
+                    VoiceCapture.Reset();
+                    UE_LOG(LogSpeechRecognizer, Error,
+                           TEXT("VoiceCaptureAudioStream: microphone capture failed while reading audio; thread=%u."),
+                           ThreadId);
+                    if (!bExit && !bStopCapture && OnErrorCallback)
+                    {
+                        OnErrorCallback(-1);
+                    }
+                }
             }
         }
     }
 
+    UE_LOG(LogSpeechRecognizer, VeryVerbose, TEXT("VoiceCaptureAudioStream: worker thread stopped; thread=%u."),
+           ThreadId);
     return 0;
 }
 } // namespace SGAISpeechRecognizer

@@ -3,11 +3,11 @@
 
 #pragma once
 
-#include "ITextToSpeech.h"
+#include "ISGAITextToSpeech.h"
 #include "Modules/ModuleManager.h"
 
-class ITextToSpeechModuleInterface : public IModuleInterface
+class ISGAITextToSpeechModuleInterface : public IModuleInterface
 {
   public:
-    virtual TUniquePtr<ITextToSpeech> GetTTS() = 0;
+    virtual TUniquePtr<ISGAITextToSpeech> GetTTS() = 0;
 };

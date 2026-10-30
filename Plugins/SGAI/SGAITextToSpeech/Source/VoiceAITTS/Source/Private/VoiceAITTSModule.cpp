@@ -7,7 +7,7 @@
 
 #define LOCTEXT_NAMESPACE "FVoiceAITTSModule"
 
-TUniquePtr<ITextToSpeech> FVoiceAITTSModule::GetTTS()
+TUniquePtr<ISGAITextToSpeech> FVoiceAITTSModule::GetTTS()
 {
     return MakeUnique<VoiceAITTS>();
 }

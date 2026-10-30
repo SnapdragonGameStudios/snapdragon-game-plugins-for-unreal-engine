@@ -1,24 +1,26 @@
+// Copyright (c) Qualcomm Innovation Center, Inc. All rights reserved.
 // SPDX-License-Identifier: BSD-3-Clause
-
-// Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
-// All rights reserved.
 
 #pragma once
 
+#include "Components/AudioComponent.h"
 #include "CoreMinimal.h"
-#include "ITextToSpeech.h"
+#include "HAL/ThreadSafeBool.h"
+#include "ISGAITextToSpeech.h"
+#include "Sound/SoundWaveProcedural.h"
 #include "TextToSpeechTypes.h"
 
 #include "TextToSpeechEngine.generated.h"
-// Delegate declarations
+
+DECLARE_LOG_CATEGORY_EXTERN(LogSGAITextToSpeech, Warning, All);
+
 /**
  * @brief Delegate called when the tts engine initialization completes.
  * @param IsInitialized True if initialization was successful, false otherwise.
  */
 DECLARE_DYNAMIC_DELEGATE_OneParam(FOnTTSInitialized, bool, IsInitialized);
-DECLARE_DYNAMIC_DELEGATE_OneParam(FOnTTSEvent, int, EventId);
+DECLARE_DELEGATE_OneParam(FOnTTSInitializedNative, bool);
 DECLARE_DYNAMIC_DELEGATE_OneParam(FOnTTSError, int, ErrorCode);
-DECLARE_DYNAMIC_DELEGATE_OneParam(FOnTTSAudioAvailable, const TArray<uint8> &, bytes);
 
 UCLASS(Blueprintable, ClassGroup = (Custom), meta = (BlueprintSpawnableComponent))
 class SGAITEXTTOSPEECH_API UTextToSpeechEngine : public UObject
@@ -36,12 +38,20 @@ class SGAITEXTTOSPEECH_API UTextToSpeechEngine : public UObject
     virtual ~UTextToSpeechEngine();
 
     /**
-     * Initialize the TTS engine with the given configuration
+     * Initialize the TTS engine with the given configuration (Blueprint-friendly).
      * @param Config Configuration parameters for the TTS engine
-     * @return Error code indicating success or failure
+     * @param OnInitialized Dynamic delegate invoked on the game thread when initialization completes.
      */
     UFUNCTION(BlueprintCallable, Category = "Text To Speech")
     virtual void Initialize(const FTTSConfigurationSettings &Config, const FOnTTSInitialized &OnInitialized);
+
+    /**
+     * Initialize the TTS engine with the given configuration (C++ overload).
+     * Bind with FOnTTSInitializedNative::CreateLambda / CreateWeakLambda / CreateUObject etc.
+     * @param Config Configuration parameters for the TTS engine
+     * @param OnInitialized Delegate invoked on the game thread with the initialization result.
+     */
+    virtual void Initialize(const FTTSConfigurationSettings &Config, const FOnTTSInitializedNative &OnInitialized);
 
     /**
      * Deinitialize the TTS engine and release resources
@@ -57,20 +67,12 @@ class SGAITEXTTOSPEECH_API UTextToSpeechEngine : public UObject
     virtual void BeginDestroy() override;
 
     /**
-     * @brief Called when the object finishes the destruction process.
-     *
-     * Overrides UObject::FinishDestroy to complete cleanup operations.
-     */
-    virtual void FinishDestroy() override;
-
-    /**
      * Start speech synthesis for the given text
      * @param Text The text to convert to speech
      * @return Error code indicating success or failure
      */
     UFUNCTION(BlueprintCallable, Category = "Text To Speech")
-    virtual ETTSErrorCode Speak(const FString &Text, const FOnTTSAudioAvailable &OnAudioAvailable,
-                                const FOnTTSEvent &OnEvent, const FOnTTSError &OnError);
+    virtual ETTSErrorCode Speak(const FString &Text, UAudioComponent *audioComponent, const FOnTTSError &OnError);
 
     /**
      * Stop the current speech synthesis
@@ -88,10 +90,15 @@ class SGAITEXTTOSPEECH_API UTextToSpeechEngine : public UObject
     }
 
   private:
-    TUniquePtr<ITextToSpeech> GetTextToSpeechInstance();
+    TUniquePtr<ISGAITextToSpeech> GetTextToSpeechInstance();
+    void OnSoundWaveDataUnderflow(USoundWaveProcedural *InSoundWave, int32 BytesNeeded);
+    void StopAudioIfDrained(USoundWaveProcedural *InSoundWave);
 
   private:
-    TUniquePtr<ITextToSpeech> TextToSpeechImpl;
+    TUniquePtr<ISGAITextToSpeech> TextToSpeechImpl;
     TFuture<bool> IsInitialized;
     FTTSConfigurationSettings ConfigurationSettings;
+    USoundWaveProcedural *SoundWave = nullptr;
+    TWeakObjectPtr<UAudioComponent> ActiveAudioComponent;
+    FThreadSafeBool bSynthesisComplete = false;
 };

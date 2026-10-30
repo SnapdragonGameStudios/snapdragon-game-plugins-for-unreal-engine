@@ -18,7 +18,7 @@
     </soFiles>
     <gameActivityClassAdditions>
         <insert>
-            public String getNativeLibDir() {return getApplicationInfo().nativeLibraryDir;}
+            public String getNativeLibDirTTS() {return getApplicationInfo().nativeLibraryDir;}
         </insert>
     </gameActivityClassAdditions>
 </root>

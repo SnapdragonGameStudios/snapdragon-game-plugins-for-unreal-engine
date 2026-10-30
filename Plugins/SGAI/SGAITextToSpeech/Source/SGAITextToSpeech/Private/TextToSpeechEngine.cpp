@@ -1,14 +1,39 @@
+// Copyright (c) Qualcomm Innovation Center, Inc. All rights reserved.
 // SPDX-License-Identifier: BSD-3-Clause
-
-// Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
-// All rights reserved.
 
 #include "TextToSpeechEngine.h"
 #include "Async/Async.h"
+#include "Sound/SoundWaveProcedural.h"
 
-ITextToSpeech::~ITextToSpeech()
+DEFINE_LOG_CATEGORY(LogSGAITextToSpeech);
+
+namespace
+{
+namespace TextToSpeechEngineUtils
+{
+USoundWaveProcedural *ConstructSoundWaveObject()
+{
+    USoundWaveProcedural *SoundWave = NewObject<USoundWaveProcedural>(USoundWaveProcedural::StaticClass());
+    if (SoundWave)
+    {
+        SoundWave->NumChannels = 1;
+        SoundWave->Duration = INDEFINITELY_LOOPING_DURATION;
+        SoundWave->bLooping = false;
+        SoundWave->bCanProcessAsync = true;
+        SoundWave->SoundGroup = SOUNDGROUP_Voice;
+        SoundWave->VirtualizationMode = EVirtualizationMode::PlayWhenSilent;
+    }
+
+    return SoundWave;
+}
+
+} // namespace TextToSpeechEngineUtils
+} // namespace
+
+ISGAITextToSpeech::~ISGAITextToSpeech()
 {
 }
+
 UTextToSpeechEngine::UTextToSpeechEngine() = default;
 UTextToSpeechEngine::~UTextToSpeechEngine() = default;
 
@@ -18,24 +43,22 @@ UTextToSpeechEngine::UTextToSpeechEngine(FVTableHelper &Helper) : UObject(Helper
 
 void UTextToSpeechEngine::BeginDestroy()
 {
-    UE_LOG(LogTemp, Verbose, TEXT("UTextToSpeechEngine::BeginDestroy"));
-
     Uninitialize();
-
     Super::BeginDestroy();
-}
-
-void UTextToSpeechEngine::FinishDestroy()
-{
-    UE_LOG(LogTemp, Verbose, TEXT("UTextToSpeechEngine::FinishDestroy"));
-    Super::FinishDestroy();
 }
 
 void UTextToSpeechEngine::Initialize(const FTTSConfigurationSettings &Config, const FOnTTSInitialized &OnInitialized)
 {
+    Initialize(Config, FOnTTSInitializedNative::CreateLambda(
+                           [OnInitialized](bool bIsInitialized) { OnInitialized.ExecuteIfBound(bIsInitialized); }));
+}
 
+void UTextToSpeechEngine::Initialize(const FTTSConfigurationSettings &Config,
+                                     const FOnTTSInitializedNative &OnInitialized)
+{
     if (TextToSpeechImpl == nullptr)
     {
+        TextToSpeechImpl = GetTextToSpeechInstance();
         // Store configuration
         ConfigurationSettings = Config;
         IsInitialized = Async(EAsyncExecution::Thread, [this, OnInitialized]() {
@@ -49,47 +72,38 @@ void UTextToSpeechEngine::Initialize(const FTTSConfigurationSettings &Config, co
             return isInitialized;
         });
     }
-    // if (!bIsInitialized)
-    // {
-    // 	UE_LOG(LogTemp, Warning, TEXT("TextToSpeechEngine: Already initialized"));
-    // 	return ETTSErrorCode::Success;
-    // }
-
-    // // Validate configuration
-    // if (Config.ModelPath.IsEmpty())
-    // {
-    // 	UE_LOG(LogTemp, Error, TEXT("TextToSpeechEngine: Model path is empty"));
-    // 	return ETTSErrorCode::InvalidParameter;
-    // }
-
-    // Call platform-specific initialization
-    // ETTSErrorCode Result = InitializeInternal(Config);
-
-    // if (Result == ETTSErrorCode::Success)
-    // {
-    // 	bIsInitialized = true;
-    // 	UE_LOG(LogTemp, Log, TEXT("TextToSpeechEngine: Initialized successfully"));
-    // }
-    // else
-    // {
-    // 	UE_LOG(LogTemp, Error, TEXT("TextToSpeechEngine: Initialization failed with error code %d"), (int32)Result);
-    // }
-
-    // return Result;
 }
 
-ETTSErrorCode UTextToSpeechEngine::Speak(const FString &Text, const FOnTTSAudioAvailable &OnAudioAvailable,
-                                         const FOnTTSEvent &OnEvent, const FOnTTSError &OnError)
+ETTSErrorCode UTextToSpeechEngine::Speak(const FString &Text, UAudioComponent *audioComponent,
+                                         const FOnTTSError &OnError)
 {
-    // FScopeLock Lock(&CriticalSection);
-
     ETTSErrorCode Result = ETTSErrorCode::NotInitialized;
 
     if (TextToSpeechImpl != nullptr)
     {
         if (!Text.IsEmpty())
         {
-            AsyncTask(ENamedThreads::AnyBackgroundHiPriTask, [this, Text]() {
+            SoundWave = TextToSpeechEngineUtils::ConstructSoundWaveObject();
+            if (SoundWave != nullptr)
+            {
+                SoundWave->SetSampleRate(ConfigurationSettings.SampleRate);
+                SoundWave->OnSoundWaveProceduralUnderflow.BindUObject(this,
+                                                                      &UTextToSpeechEngine::OnSoundWaveDataUnderflow);
+            }
+
+            bSynthesisComplete = false;
+
+            if (audioComponent)
+            {
+                ActiveAudioComponent = audioComponent;
+                audioComponent->SetSound(SoundWave);
+                audioComponent->SetVolumeMultiplier(1);
+                audioComponent->Play();
+            }
+
+            USoundWaveProcedural *LocalSoundWave = SoundWave;
+
+            AsyncTask(ENamedThreads::AnyBackgroundHiPriTask, [this, Text, OnError, LocalSoundWave]() {
                 if (TextToSpeechImpl != nullptr)
                 {
                     // Stop ?
@@ -97,22 +111,24 @@ ETTSErrorCode UTextToSpeechEngine::Speak(const FString &Text, const FOnTTSAudioA
                         Text,
                         [this](int code, int, int) {
                             // start
-                            //  send to user
                             AsyncTask(ENamedThreads::GameThread, [this]() {});
                         },
-                        [this](const uint8 *bytes, const uint32 num) {
-                            // on audio data
-                            //.. copy bytes to TArray
-                            AsyncTask(ENamedThreads::GameThread, [this]() {});
+                        [this, LocalSoundWave](const uint8 *bytes, const uint32 num) {
+                            TArray<uint8> AudioChunk;
+                            AudioChunk.SetNumUninitialized(num);
+                            FMemory::Memcpy(AudioChunk.GetData(), bytes, num);
+                            AsyncTask(ENamedThreads::GameThread, [LocalSoundWave, AudioChunk]() {
+                                LocalSoundWave->QueueAudio(AudioChunk.GetData(), AudioChunk.Num());
+                            });
                         },
-                        [this]() {
+                        [this, LocalSoundWave]() {
                             // complete
-                            // send to user
-                            AsyncTask(ENamedThreads::GameThread, [this]() {});
+                            bSynthesisComplete = true;
+                            AsyncTask(ENamedThreads::GameThread,
+                                      [this, LocalSoundWave]() { StopAudioIfDrained(LocalSoundWave); });
                         },
-                        [this](int code) {
-                            // send to user
-                            AsyncTask(ENamedThreads::GameThread, [this]() {});
+                        [this, OnError](int code) {
+                            AsyncTask(ENamedThreads::GameThread, [OnError, code]() { OnError.ExecuteIfBound(code); });
                         });
                 }
             });
@@ -127,34 +143,8 @@ ETTSErrorCode UTextToSpeechEngine::Speak(const FString &Text, const FOnTTSAudioA
     {
         Result = ETTSErrorCode::NotInitialized;
     }
-    // 	UE_LOG(LogTemp, Error, TEXT("TextToSpeechEngine: Not initialized"));
+
     return Result;
-    // }
-
-    // if (Text.IsEmpty())
-    // {
-    // 	UE_LOG(LogTemp, Error, TEXT("TextToSpeechEngine: Text is empty"));
-    // 	return ETTSErrorCode::InvalidParameter;
-    // }
-
-    // if (bIsSpeaking)
-    // {
-    // 	UE_LOG(LogTemp, Warning, TEXT("TextToSpeechEngine: Already speaking"));
-    // 	return ETTSErrorCode::AlreadyRunning;
-    // }
-
-    // bIsSpeaking = true;
-
-    // Call platform-specific speak implementation
-    // ETTSErrorCode Result = SpeakInternal(Text);
-
-    // if (Result != ETTSErrorCode::Success)
-    // {
-    // 	bIsSpeaking = false;
-    // 	UE_LOG(LogTemp, Error, TEXT("TextToSpeechEngine: Speak failed with error code %d"), (int32)Result);
-    // }
-
-    // return Result;
 }
 
 void UTextToSpeechEngine::Stop()
@@ -165,82 +155,51 @@ void UTextToSpeechEngine::Stop()
             TextToSpeechImpl->Stop();
         }
     });
+}
 
-    // FScopeLock Lock(&CriticalSection);
+void UTextToSpeechEngine::OnSoundWaveDataUnderflow(USoundWaveProcedural *InSoundWave, int32 BytesNeeded)
+{
+    // Cheap, thread-safe checks first so we don't hop to the game thread on every underflow -
+    // this delegate can fire repeatedly while the stream is still mid-flight.
+    if (!bSynthesisComplete || InSoundWave == nullptr || InSoundWave->GetAvailableAudioByteCount() > 0)
+    {
+        UE_LOG(LogSGAITextToSpeech, Verbose,
+               TEXT("TTS underflow ignored: synthesisComplete=%d bytesAvailable=%d (still streaming)"),
+               (bool)bSynthesisComplete, InSoundWave ? InSoundWave->GetAvailableAudioByteCount() : -1);
+        return;
+    }
 
-    // if (!bIsInitialized)
-    // {
-    // 	UE_LOG(LogTemp, Warning, TEXT("TextToSpeechEngine: Not initialized"));
-    // 	return;
-    // }
+    UE_LOG(LogSGAITextToSpeech, Verbose,
+           TEXT("TTS underflow: synthesis complete and buffer drained, dispatching stop check"));
+    AsyncTask(ENamedThreads::GameThread, [this, InSoundWave]() { StopAudioIfDrained(InSoundWave); });
+}
 
-    // if (!bIsSpeaking)
-    // {
-    // 	return;
-    // }
+void UTextToSpeechEngine::StopAudioIfDrained(USoundWaveProcedural *InSoundWave)
+{
+    if (!bSynthesisComplete || InSoundWave == nullptr || InSoundWave->GetAvailableAudioByteCount() > 0)
+    {
+        return;
+    }
 
-    // StopInternal();
-    // bIsSpeaking = false;
-
-    UE_LOG(LogTemp, Log, TEXT("TextToSpeechEngine: Stopped"));
+    UAudioComponent *AudioComponent = ActiveAudioComponent.Get();
+    if (AudioComponent != nullptr && AudioComponent->Sound.Get() == InSoundWave)
+    {
+        UE_LOG(LogSGAITextToSpeech, Verbose,
+               TEXT("TTS stop detected: stopping audio component now that stream has drained"));
+        AudioComponent->Stop();
+    }
 }
 
 void UTextToSpeechEngine::Uninitialize()
 {
-    UE_LOG(LogTemp, Verbose, TEXT("SpeechRecognizer::Uninitialize"));
-    IsInitialized.Wait();
+    if (IsInitialized.IsValid())
+    {
+        IsInitialized.Wait();
+    }
+
     if (TextToSpeechImpl != nullptr)
     {
         TextToSpeechImpl->Destroy();
         TextToSpeechImpl.Reset();
     }
-
-    UE_LOG(LogTemp, Log, TEXT("TextToSpeechEngine: Deinitialized"));
 }
-
-// void UTextToSpeechEngine::BroadcastSpeechStarted(int32 SampleRate, int32 AudioFormat, int32 ChannelCount)
-//{
-//     // Broadcast on game thread
-//     AsyncTask(ENamedThreads::GameThread, [this, SampleRate, AudioFormat, ChannelCount]() {
-//         if (IsValid(this))
-//         {
-//             FTTSAudioFormat Format(SampleRate, AudioFormat, ChannelCount);
-//             OnSpeechStarted.Broadcast(Format);
-//         }
-//     });
-// }
-//
-// void UTextToSpeechEngine::BroadcastAudioDataAvailable(const TArray<uint8> &AudioData)
-//{
-//     // Broadcast on game thread
-//     AsyncTask(ENamedThreads::GameThread, [this, AudioData]() {
-//         if (IsValid(this))
-//         {
-//             OnAudioDataAvailable.Broadcast(AudioData);
-//         }
-//     });
-// }
-//
-// void UTextToSpeechEngine::BroadcastSpeechCompleted()
-//{
-//     // Broadcast on game thread
-//     AsyncTask(ENamedThreads::GameThread, [this]() {
-//         if (IsValid(this))
-//         {
-//             bIsSpeaking = false;
-//             OnSpeechCompleted.Broadcast();
-//         }
-//     });
-// }
-//
-// void UTextToSpeechEngine::BroadcastSpeechError(ETTSErrorCode ErrorCode)
-//{
-//     // Broadcast on game thread
-//     AsyncTask(ENamedThreads::GameThread, [this, ErrorCode]() {
-//         if (IsValid(this))
-//         {
-//             bIsSpeaking = false;
-//             OnSpeechError.Broadcast(ErrorCode);
-//         }
-//     });
-// }

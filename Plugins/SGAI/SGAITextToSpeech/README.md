@@ -1,114 +1,170 @@
-# Snapdragon Game AI - Text-To-Speech
+﻿# Snapdragon Game AI - Text-To-Speech
+
+Text-to-speech for Unreal Engine, with a provider interface and a bundled Android adapter for Qualcomm's Voice AI TTS SDK.
+
+[Dependencies](#dependencies) · [Installation](#installation) · [Voice AI TTS Setup](VOICEAITTS.md) · [API Reference](#api-reference) · [Configuration](#text-to-speech-configuration)
 
 ## Overview
 
-This plugin wraps Qualcomm's Voice AI TTS SDK for speech synthesis on Android. It exposes C++ and Blueprint interfaces and requires the QAIRT dependency and compatible model files.
+The plugin exposes speech synthesis to Blueprints and C++. Add `USGAITextToSpeechComponent` to an Actor for managed initialization, audio playback, and cleanup. Use `UTextToSpeechEngine` directly when you need control over object lifetimes or the destination audio component.
 
-## Features
-### Voice settings
-- **Configurable voice parameters**:
-  - Language (English, Chinese, Spanish)
-  - Speech rate (0.25 to 4.0)
-  - Pitch (-20.0 to 20.0)
-  - Volume gain (-96.0 to 16.0 dB)
-  - Sample rate
-  - Audio encoding (LINEAR16, MP3, OGG_OPUS, MULAW, ALAW)
-- **Raw audio data access** - Get audio data for custom processing
+The engine loads a native provider and queues its audio into a `USoundWaveProcedural`. Provider initialization and synthesis run on background threads; initialization and error delegates are delivered on Unreal's game thread. Voice settings and audio output capabilities depend on the selected provider.
 
-### Supported models
-|Model|
-|-----|
-|[**mello-tts**](https://aihub.qualcomm.com/mobile/models/melotts_en?domain=Audio&useCase=Audio+Generation)|
+## Supported Platforms
 
-### Supported platforms
-| Platform | Status |
-|----------|-------------|
-| **Android** |  Supported |
+The core module supports Win64 and Android. The bundled `VoiceAITTS` provider targets Android on Snapdragon hardware; Windows requires a separately installed provider, such as `SGAIHttpTTS`.
 
-## Prerequisites
-#### Voice AI SDK
-[Download](https://qpm.qualcomm.com/#/main/tools/details/VoiceAI_TTS) the Voice AI TTS SDK from Qualcomm Package manager
-#### Unreal Engine
-- Developed with Unreal Engine 5.6
-- Supported Platforms: Android
+See [Voice AI TTS Provider Setup](VOICEAITTS.md) for provider dependencies, SDK installation, model files, build configuration, and current integration limitations.
 
-#### Required plugins
-The following Unreal Engine plugins must be enabled:
-| Plugin | Description|
-|-----|----|
-|**QAIRT**| Qualcomm AI Runtime for NPU acceleration|
+### Audio Format
+
+The built-in playback path expects raw PCM with these properties:
+
+| Property | Value |
+|----------|-------|
+| Sample rate | `FTTSConfigurationSettings::SampleRate`; defaults to 44,100 Hz |
+| Channels | Mono |
+| Sample format | Signed 16-bit PCM |
+
+Providers must deliver PCM without a file header and perform any required decoding, resampling, or channel conversion before invoking the audio callback. Set `SampleRate` to match the provider output; the engine does not resample audio or decode compressed formats.
+
+## Dependencies
+
+- Unreal Engine 5.6+
+- [Voice AI TTS provider dependencies and setup](VOICEAITTS.md) for the bundled Android provider
 
 ## Installation
 
-### Copy the plugins
-1. **Download or Clone** this Text-To-Speech Plugin and the dependent QAIRT plugin to your project's `Plugins` directory.
-### Install the Voice AI SDK
-1. Download and install the **Voice AI TTS SDK** from Qualcomm Package Manager:
-[Voice AI SDK](https://qpm.qualcomm.com/#/main/tools/details/VoiceAI_TTS)
-2. Extract The required binaries
-Copy the following files into the corresponding plugin folders
+Copy `SGAITextToSpeech` into your project's `Plugins` directory and enable it in the `.uproject` file:
 
-|file|target|
-|----|-----|
-|tts-sdk.jar|Source/VoiceAITTS/ThirdParty/VoiceAITTSLib/libs/android/|
-|libtts.so |Source/VoiceAITTS/ThirdParty/VoiceAITTSLib/libs/android/arm64-v8a/|
-|libtts_jni.so|Source/VoiceAITTS/ThirdParty/VoiceAITTSLib/libs/android/arm64-v8a/|
-
-### Prepare model files
-#### Download model artifacts
-Model context binaries can be downloaded from AIHub [Download](https://aihub.qualcomm.com/mobile/models/melotts_en?domain=Audio&useCase=Audio+Generation)
-#### Generate model artifacts
-Alternatively, following the instructions from Voice AI TTS SDK, model files can be generated.
-
-#### Combine model artifacts
-Follow the instructions from Voice AI TTS SDK's documentation to generate the single combined .qnn file
-
-After completing all installation steps, your `VoiceAITTSLib` directory should look like this:
-```text
-plugin/SGAITextToSpeech/Source/VoiceAITTS/ThirdParty/VoiceAITTSLib/
-├── libs/
-│   └── android/
-│       └── tts-sdk.jar
-│       └── arm64-v8a
-│           └── libtts.so
-│           └── libtts_jni.so
-├── models/
-│   ├── decoder_model_htp.bin
-│   ├── encoder_model_htp.bin
-│   └── vocab.bin
-├── AndroidPackaging.xml
-└── VoiceAITTSLib.Build.cs
+```json
+{ "Name": "SGAITextToSpeech", "Enabled": true }
 ```
 
-## Modules
+Add `SGAITextToSpeech` to the game module's `Build.cs` dependencies for C++ use. Install and configure the selected provider before initializing the engine. Follow [Voice AI TTS Provider Setup](VOICEAITTS.md) if you are using the bundled Android provider.
 
-### SGAITextToSpeech (Runtime Module)
-The main plugin module that provides the TTS engine implementation.
+## Audio Playback
 
-**Key Classes:**
-- `UTextToSpeechEngine` - UObject for TTS engine
-- `UTextToSpeechEngineAndroid` - Android-specific implementation
+Add a `UAudioComponent` to the same Actor as `USGAITextToSpeechComponent`. The TTS component looks for an audio component with the tag specified by `AudioComponentTag` (default `tts`), then falls back to the first audio component on the Actor.
 
-### VoiceAITTSLib module
-External module that manages the Qualcomm TTS SDK dependencies.
+Set `Configuration` before activation and bind `OnInitialized` before calling `Speak`. Enable **Auto Activate** for automatic initialization, or disable it and use the inherited Blueprint **Activate** node after configuring the component and binding events.
 
-## Use the engine
+The component returns `InvalidParameter` if it cannot find an audio component. When using `UTextToSpeechEngine` directly, pass the destination audio component to `Speak`.
 
-1. Create a `UTextToSpeechEngine` with `NewObject<UTextToSpeechEngine>(Owner)` and retain it in a `UPROPERTY`.
-2. Fill `FTTSConfigurationSettings`. `Model` identifies the prepared model file; set language, speech rate, pitch, volume gain, sample rate, and audio encoding as required by the SDK and model.
-3. Call `Initialize(Config, OnInitialized)` and wait for `FOnTTSInitialized` to report success.
-4. Call `Speak(Text, OnAudioAvailable, OnEvent, OnError)`. Check the returned `ETTSErrorCode` and handle the supplied callbacks.
-5. Consume the audio byte buffers from `FOnTTSAudioAvailable` using the configured audio format. Event and error delegates receive integer SDK identifiers.
-6. Call `Stop()` to stop synthesis and `Uninitialize()` when finished.
+## Provider Selection
 
-The callbacks are dynamic delegates. Bind them to matching `UFUNCTION` handlers with `BindDynamic`, or use Blueprint events. Keep the object alive while asynchronous work is pending.
+The core module loads a provider implementing `ISGAITextToSpeechModuleInterface`. To select a provider explicitly, add its module name to `Config/DefaultEngine.ini`:
 
-The current wrapper accepts voice settings at initialization and exposes `GetConfig()`. See [TextToSpeechEngine.h](Source/SGAITextToSpeech/Public/TextToSpeechEngine.h) and [TextToSpeechTypes.h](Source/SGAITextToSpeech/Public/TextToSpeechTypes.h) for the current API and configuration fields.
+```ini
+[SGAITextToSpeechProvider]
+Module=SGAIHttpTTS
+```
 
-## Validation
+This example requires the separate HTTP TTS provider plugin. The selected module must be built and available to load; provider-specific settings follow that provider's documentation.
 
-Use the [sample project](../../../Samples/SGAI/TextToSpeechSample/) to check model loading, synthesis, callback handling, and cleanup. Verify that SDK libraries and model files reach the packaged Android application. Inspect SDK error codes and Unreal logs when initialization or synthesis fails.
+On Win64, there is no default provider. Android currently always selects the bundled provider; see [Voice AI TTS provider selection](VOICEAITTS.md#configuring-ini) for details.
 
-## License
+## Components Overview
 
-Plugin source uses the repository [BSD 3-Clause license](../../../LICENSE). Voice AI, QAIRT, and model artifacts have separate terms and required notices.
+| Layer | Component | Responsibility |
+|-------|-----------|----------------|
+| Unreal API | `USGAITextToSpeechComponent` | Actor integration, configuration, initialization event, audio component selection, and lifecycle. |
+| Unreal API | `UTextToSpeechEngine` | Public synthesis API, native provider ownership, asynchronous initialization and synthesis, and playback. |
+| Audio | `UAudioComponent` / `USoundWaveProcedural` | Playback of queued PCM audio from the provider. |
+| Provider API | `ISGAITextToSpeech` | Contract for native synthesis providers and audio callbacks. |
+| Provider API | `ISGAITextToSpeechModuleInterface` | Factory interface for dynamically loaded provider modules. |
+| Provider | `VoiceAITTS` | Android Voice AI SDK adapter and JNI bridges. |
+| SDK integration | `VoiceAITTSLib` | External module for SDK libraries and Android packaging. |
+
+## API Reference
+
+### USGAITextToSpeechComponent
+
+An Actor component that owns a TTS engine, initializes when activated, and releases the engine on deactivation or `EndPlay`.
+
+```cpp
+ETTSErrorCode Speak(const FString& Text, const FOnTTSError& OnError);
+```
+
+Requests synthesis and playback through the selected audio component. Returns `NotInitialized` until initialization succeeds, or `InvalidParameter` for empty text or a missing audio component. Provider errors are delivered through `OnError(int ErrorCode)`.
+
+```cpp
+void Stop();
+```
+
+Requests asynchronous provider stop. It does not directly stop the audio component or discard queued playback audio.
+
+```cpp
+bool IsReady() const;
+```
+
+Reports whether engine initialization succeeded.
+
+`Configuration` is applied during initialization. `AudioComponentTag` selects the preferred playback component on the owning Actor.
+
+Its Blueprint-assignable multicast event is `OnInitialized(bool bSuccess)`. Deactivate and reactivate the component to initialize it with changed settings.
+
+### UTextToSpeechEngine
+
+A Blueprint-accessible UObject that owns the selected native provider and manages PCM playback through a caller-supplied audio component.
+
+```cpp
+void Initialize(const FTTSConfigurationSettings& Config, const FOnTTSInitialized& OnInitialized);
+```
+
+Loads the selected provider and initializes it asynchronously. When provider initialization runs, the delegate reports success or failure on the game thread. If no provider can be loaded, the current implementation does not invoke this delegate.
+
+```cpp
+void Initialize(const FTTSConfigurationSettings& Config, const FOnTTSInitializedNative& OnInitialized);
+```
+
+C++ overload using a native delegate, such as `FOnTTSInitializedNative::CreateWeakLambda`.
+
+```cpp
+ETTSErrorCode Speak(const FString& Text, UAudioComponent* audioComponent, const FOnTTSError& OnError);
+```
+
+Requests synthesis on a background thread and queues returned audio for playback. Wait for successful initialization before calling it. A return value of `Success` means the request was accepted; it does not report synthesis completion. Provider errors arrive through the game-thread error delegate.
+
+```cpp
+void Stop();
+```
+
+Requests asynchronous native synthesis stop. Already queued audio is not explicitly cleared.
+
+```cpp
+void Uninitialize();
+```
+
+Waits for pending initialization, destroys the provider, and releases it. Cleanup is synchronous and is also called from `BeginDestroy`.
+
+```cpp
+const FTTSConfigurationSettings& GetConfig() const;
+```
+
+Returns the stored configuration. To apply new settings, uninitialize and initialize again.
+
+### ISGAITextToSpeech
+
+The native provider contract exposes `Initialize`, `Speak`, `Stop`, and `Destroy`. Its `Speak` callbacks report start, audio bytes, completion, and errors. The engine consumes the start, audio, and completion callbacks internally and exposes initialization and error delegates to callers.
+
+## Text-To-Speech Configuration
+
+`FTTSConfigurationSettings` contains:
+
+| Field | Type | Default | Meaning |
+|-------|------|---------|---------|
+| `AdditionalSettings` | `TMap<FString, FString>` | Empty | Provider-specific settings. |
+| `Model` | `FString` | Empty | Model path or identifier interpreted by the provider. |
+| `Language` | `ETTSLanguage` | `English` | Requested language: `English`, `Chinese`, or `Spanish`. |
+| `AudioEncoding` | `ETTSAudioEncoding` | `LINEAR16` | Requested provider output encoding; use linear PCM for built-in playback. |
+| `SpeechRate` | `float` | `1.0` | Requested speech rate; editor range 0.25 to 4.0. |
+| `Pitch` | `float` | `0.0` | Requested pitch adjustment; editor range -20.0 to 20.0. |
+| `VolumeGain` | `float` | `0.0` | Requested gain in dB; editor range -96.0 to 16.0. |
+| `SampleRate` | `int32` | `44100` | Playback sample rate in Hz; must match provider output. |
+
+Configure these before `Initialize`, or in the Actor component's Details panel before activation. Changing the configuration value after initialization does not update the running provider.
+
+The encoding enum includes `LINEAR16`, `MP3`, `OGG_OPUS`, `MULAW`, and `ALAW`. These enum values describe requested formats; provider support varies, and the built-in audio path does not decode compressed audio.
+
+The engine applies `SampleRate` to playback and passes the configuration to the provider. Other fields depend on provider implementation. See [Voice AI TTS Provider Default Settings](VOICEAITTS.md#provider-default-settings) for the bundled adapter's current configuration support.

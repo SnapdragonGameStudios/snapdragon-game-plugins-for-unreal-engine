@@ -23,14 +23,13 @@
         "Android",
         "Win64"
       ]
-    },
+    }
+  ],
+  "Plugins": [
     {
-      "Name": "VoiceAITTS",
-      "Type": "Runtime",
-      "LoadingPhase": "None",
-      "PlatformAllowList": [
-        "Android"
-      ]
+      "Name": "QAIRT",
+      "Enabled": true,
+	    "Optional": true
     }
   ]
 }

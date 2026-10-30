@@ -1,7 +1,5 @@
+// Copyright (c) Qualcomm Innovation Center, Inc. All rights reserved.
 // SPDX-License-Identifier: BSD-3-Clause
-
-// Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
-// All rights reserved.
 
 #pragma once
 
@@ -55,6 +53,9 @@ USTRUCT(BlueprintType)
 struct FTTSConfigurationSettings
 {
     GENERATED_BODY()
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TextToSpeech")
+    TMap<FString, FString> AdditionalSettings;
 
     /** Path to the TextToSpeech model files */
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TextToSpeech")

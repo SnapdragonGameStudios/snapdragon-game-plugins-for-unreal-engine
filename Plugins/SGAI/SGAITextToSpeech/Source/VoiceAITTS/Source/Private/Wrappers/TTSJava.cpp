@@ -1,7 +1,5 @@
+// Copyright (c) Qualcomm Innovation Center, Inc. All rights reserved.
 // SPDX-License-Identifier: BSD-3-Clause
-
-// Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
-// All rights reserved.
 
 #include "TTSJava.h"
 
@@ -104,11 +102,11 @@ bool FTTSJava::Init(const std::map<std::string, std::string> &config)
     //{
     //     Env->ExceptionDescribe();
     //     Env->ExceptionClear();
-    //     UE_LOG(LogTemp, Error, TEXT("TextToSpeechEngineAndroid: Exception during initialization"));
+    //     UE_LOG(LogVoiceAITTS, Error, TEXT("TextToSpeechEngineAndroid: Exception during initialization"));
     //     return ETTSErrorCode::InitializationFailed;
     // }
 
-    // UE_LOG(LogTemp, Log, TEXT("TextToSpeechEngineAndroid: Initialized successfully"));
+    // UE_LOG(LogVoiceAITTS, Log, TEXT("TextToSpeechEngineAndroid: Initialized successfully"));
     return true; // ETTSErrorCode::Success;
 }
 
@@ -122,7 +120,7 @@ void FTTSJava::Speak(const FString &Text)
     // JNIEnv* Env = FAndroidApplication::GetJavaEnv();
     // if (!Env || !JavaTTSInstance)
     // {
-    // 	UE_LOG(LogTemp, Error, TEXT("TextToSpeechEngineAndroid: Invalid JNI environment or instance"));
+    // 	UE_LOG(LogVoiceAITTS, Error, TEXT("TextToSpeechEngineAndroid: Invalid JNI environment or instance"));
     // 	return ETTSErrorCode::NotInitialized;
     // }
 
@@ -130,7 +128,7 @@ void FTTSJava::Speak(const FString &Text)
     // {
     // 	Env->ExceptionDescribe();
     // 	Env->ExceptionClear();
-    // 	UE_LOG(LogTemp, Error, TEXT("TextToSpeechEngineAndroid: Exception during speak"));
+    // 	UE_LOG(LogVoiceAITTS, Error, TEXT("TextToSpeechEngineAndroid: Exception during speak"));
     // 	return ETTSErrorCode::InternalError;
     // }
 
@@ -174,7 +172,7 @@ void FTTSJava::DeInit()
 // 	jclass LocalTTSClass = FAndroidApplication::FindJavaClass("");
 // 	if (!LocalTTSClass)
 // 	{
-// 		UE_LOG(LogTemp, Error, TEXT("TextToSpeechEngineAndroid: Failed to find TTS class"));
+// 		UE_LOG(LogVoiceAITTS, Error, TEXT("TextToSpeechEngineAndroid: Failed to find TTS class"));
 // 		return false;
 // 	}
 // 	JavaTTSClass = (jclass)Env->NewGlobalRef(LocalTTSClass);
@@ -185,7 +183,7 @@ void FTTSJava::DeInit()
 // FAndroidApplication::FindJavaClass("com/qualcomm/qti/voice/assist/tts/sdk/TTSResultCallback"); 	if
 // (!LocalCallbackClass)
 // 	{
-// 		UE_LOG(LogTemp, Error, TEXT("TextToSpeechEngineAndroid: Failed to find TTSResultCallback class"));
+// 		UE_LOG(LogVoiceAITTS, Error, TEXT("TextToSpeechEngineAndroid: Failed to find TTSResultCallback class"));
 // 		return false;
 // 	}
 // 	JavaCallbackClass = (jclass)Env->NewGlobalRef(LocalCallbackClass);
@@ -194,7 +192,7 @@ void FTTSJava::DeInit()
 // 	// Create callback instance
 // 	if (!RegisterNativeMethods(Env))
 // 	{
-// 		UE_LOG(LogTemp, Error, TEXT("TextToSpeechEngineAndroid: Failed to register native methods"));
+// 		UE_LOG(LogVoiceAITTS, Error, TEXT("TextToSpeechEngineAndroid: Failed to register native methods"));
 // 		return false;
 // 	}
 
@@ -203,7 +201,7 @@ void FTTSJava::DeInit()
 // 		"(Lcom/qualcomm/qti/voice/assist/tts/sdk/TTSResultCallback;)Lcom/qualcomm/qti/voice/assist/tts/sdk/TTS;");
 // 	if (!NewInstanceMethod)
 // 	{
-// 		UE_LOG(LogTemp, Error, TEXT("TextToSpeechEngineAndroid: Failed to find newInstance method"));
+// 		UE_LOG(LogVoiceAITTS, Error, TEXT("TextToSpeechEngineAndroid: Failed to find newInstance method"));
 // 		return false;
 // 	}
 
@@ -211,7 +209,7 @@ void FTTSJava::DeInit()
 // 	jobject LocalTTSInstance = Env->CallStaticObjectMethod(JavaTTSClass, NewInstanceMethod, JavaCallbackInstance);
 // 	if (!LocalTTSInstance)
 // 	{
-// 		UE_LOG(LogTemp, Error, TEXT("TextToSpeechEngineAndroid: Failed to create TTS instance"));
+// 		UE_LOG(LogVoiceAITTS, Error, TEXT("TextToSpeechEngineAndroid: Failed to create TTS instance"));
 // 		return false;
 // 	}
 // 	JavaTTSInstance = Env->NewGlobalRef(LocalTTSInstance);

@@ -4,11 +4,13 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "ITextToSpeech.h"
+#include "ISGAITextToSpeech.h"
 #include "Wrappers/TTSJava.h"
 #include "Wrappers/TTSResultCallbackNativeProxyJava.h"
 
-class VoiceAITTS : public ITextToSpeech, public ITTSResultCallback
+DECLARE_LOG_CATEGORY_EXTERN(LogVoiceAITTS, Warning, All);
+
+class VoiceAITTS : public ISGAITextToSpeech, public ITTSResultCallback
 {
     TUniquePtr<FTTSResultCallbackNativeProxy> ListenerObj;
     TUniquePtr<FTTSJava> TTSObj;

@@ -1,17 +1,31 @@
+// Copyright (c) Qualcomm Innovation Center, Inc. All rights reserved.
 // SPDX-License-Identifier: BSD-3-Clause
 
-// Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
-// All rights reserved.
-
-#include "ITextToSpeechModuleInterface.h"
+#include "ISGAITextToSpeechModuleInterface.h"
+#include "Misc/ConfigCacheIni.h"
 #include "TextToSpeechEngine.h"
 
-TUniquePtr<ITextToSpeech> UTextToSpeechEngine::GetTextToSpeechInstance()
+TUniquePtr<ISGAITextToSpeech> UTextToSpeechEngine::GetTextToSpeechInstance()
 {
-    ITextToSpeechModuleInterface *recognizerModule = nullptr;
+    ISGAITextToSpeechModuleInterface *recognizerModule = nullptr;
+
+    // Load ASR module from [SGAISpeechRecognizerProvider] INI config if available
+    FString ModuleName;
+    if (GConfig && GConfig->GetString(TEXT("SGAITextToSpeechProvider"), TEXT("Module"), ModuleName, GEngineIni) &&
+        !ModuleName.IsEmpty())
+    {
+        UE_LOG(LogSGAITextToSpeech, Log, TEXT("Loading TTS module: %s"), *ModuleName);
+        recognizerModule =
+            static_cast<ISGAITextToSpeechModuleInterface *>(FModuleManager::Get().LoadModule(*ModuleName));
+
+        if (recognizerModule == nullptr)
+        {
+            UE_LOG(LogSGAITextToSpeech, Error, TEXT("Failed to load TTS module: %s"), *ModuleName);
+        }
+    }
 
 #if PLATFORM_ANDROID
-    recognizerModule = (ITextToSpeechModuleInterface *)(FModuleManager::Get().LoadModule("VoiceAITTS"));
+    recognizerModule = (ISGAITextToSpeechModuleInterface *)(FModuleManager::Get().LoadModule("VoiceAITTS"));
 #endif
 
     if (recognizerModule != nullptr)

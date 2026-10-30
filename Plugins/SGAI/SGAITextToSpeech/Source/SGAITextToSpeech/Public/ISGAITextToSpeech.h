@@ -14,10 +14,10 @@ using TTSCompleteCallbackFn = std::function<void()>;
 
 // Interface for text-to-speech functionality.
 // This abstract class defines the methods required for text-to-speech operations.
-class ITextToSpeech
+class SGAITEXTTOSPEECH_API ISGAITextToSpeech
 {
   public:
-    virtual ~ITextToSpeech() = 0;
+    virtual ~ISGAITextToSpeech() = 0;
 
     // Initializes the text-to-speech system with the specified configuration.
     // \param ConfigurationSettings The configuration settings to apply.

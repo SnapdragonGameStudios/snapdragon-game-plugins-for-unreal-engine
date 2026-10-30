@@ -3,12 +3,12 @@
 
 #pragma once
 
-#include "ITextToSpeechModuleInterface.h"
+#include "ISGAITextToSpeechModuleInterface.h"
 
-class FVoiceAITTSModule : public ITextToSpeechModuleInterface
+class FVoiceAITTSModule : public ISGAITextToSpeechModuleInterface
 {
   public:
     virtual void StartupModule() override;
     virtual void ShutdownModule() override;
-    TUniquePtr<ITextToSpeech> GetTTS() override;
+    TUniquePtr<ISGAITextToSpeech> GetTTS() override;
 };

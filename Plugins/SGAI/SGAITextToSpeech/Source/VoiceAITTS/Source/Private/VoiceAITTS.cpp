@@ -6,6 +6,8 @@
 #include "CoreMinimal.h"
 #include "Wrappers/TTSJava.h"
 
+DEFINE_LOG_CATEGORY(LogVoiceAITTS);
+
 VoiceAITTS::~VoiceAITTS()
 {
     Destroy();
@@ -32,7 +34,7 @@ bool VoiceAITTS::Initialize(const FTTSConfigurationSettings &ConfigurationSettin
 
         if (bResult == false)
         {
-            UE_LOG(LogTemp, Error, TEXT("TTS Init Failed"));
+            UE_LOG(LogVoiceAITTS, Error, TEXT("TTS Init Failed"));
             Reset();
         }
     }

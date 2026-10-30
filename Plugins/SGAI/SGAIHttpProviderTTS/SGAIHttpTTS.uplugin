@@ -1,0 +1,23 @@
+{
+	"FileVersion": 3,
+	"Version": 1,
+	"VersionName": "0.1.0",
+	"FriendlyName": "SGAI HTTP TTS Provider",
+	"Description": "HTTP-based Text-to-Speech provider. Connects to ElevenLabs or any OpenAI-compatible /v1/audio/speech endpoint (self-hosted Qwen3-TTS, Chatterbox, Fish Audio via vLLM-Omni).",
+	"Category": "AI",
+	"CreatedBy": "Qualcomm",
+	"EnabledByDefault": true,
+	"Modules": [
+		{
+			"Name": "SGAIHttpTTS",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		}
+	],
+	"Plugins": [
+		{
+			"Name": "SGAITextToSpeech",
+			"Enabled": true
+		}
+	]
+}

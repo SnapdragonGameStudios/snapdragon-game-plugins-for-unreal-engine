@@ -1,0 +1,26 @@
+# Build artifacts
+Binaries/
+Intermediate/
+DerivedDataCache/
+Saved/
+
+# IDE
+.vs/
+.vscode/
+*.sln
+*.vcxproj*
+.idea/
+
+# OS
+Thumbs.db
+.DS_Store
+
+# Secrets — never commit API keys
+*.key
+secrets.ini
+
+# Sample plugin junction (created by Setup.ps1)
+sample/Plugins/
+
+# Claude working dir
+.claude/

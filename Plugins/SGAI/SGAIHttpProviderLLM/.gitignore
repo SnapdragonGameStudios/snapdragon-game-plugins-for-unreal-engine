@@ -1,0 +1,22 @@
+# Cloned dependencies
+external/
+
+# Build artifacts
+Binaries/
+Intermediate/
+DerivedDataCache/
+Saved/
+
+# IDE
+.vs/
+.vscode/
+*.sln
+*.vcxproj*
+.idea/
+
+# OS
+Thumbs.db
+.DS_Store
+
+# Claude working dir
+.claude/

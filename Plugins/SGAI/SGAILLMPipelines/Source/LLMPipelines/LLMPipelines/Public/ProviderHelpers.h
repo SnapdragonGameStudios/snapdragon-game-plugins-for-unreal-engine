@@ -4,38 +4,23 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "IProviderModuleInterface.h"
+#include "LLMPipelinesNative/IProvider.h"
 #include <memory>
 
 /**
- * Helper functions for loading provider modules and creating provider instances.
- *
- * CAUTION: Naming a module that isn't an implementation of IProviderModuleInterface will trigger UB.
- * CAUTION: Call these helpers from the GAME THREAD ONLY (necessary for loading modules).
+ * Helper functions for working with provider modules.
  */
 class LLMPIPELINES_API FProviderHelpers
 {
   public:
     /**
-     * Create an LLM model instance from the specified provider module
-     * @param ModuleName The name of the provider module (e.g., "GenieLLMProvider")
-     * @return Pointer to LLM model instance, or nullptr if module doesn't support LLMs or fails to load
+     * @brief Load the named provider module and return its IProvider factory.
+     * @param ModuleName The name of the UE module implementing IProviderModuleInterface (e.g. "GenieLLMProvider",
+     * "VectorDBProvider").
+     * @return Pointer to the IProvider, or nullptr if no such module exists or it fails to load - which is the normal
+     *         outcome for a provider that was excluded at build time.
+     * @warning Must be called from the game thread (required for module loading).
+     * @warning The module named must implement IProviderModuleInterface; the cast is unchecked.
      */
-    static std::unique_ptr<LLMPipelinesNative::ILLMModel> CreateLLMModel(const TMap<FString, FString> &);
-
-    /**
-     * Create an embedder instance from the specified provider module
-     * @param ModuleName The name of the provider module (e.g., "GenieLLMProvider")
-     * @return Pointer to embedder instance, or nullptr if module doesn't support embedders or fails to load
-     */
-    static std::unique_ptr<LLMPipelinesNative::IEmbedder> CreateEmbedder(const TMap<FString, FString> &);
-
-    /**
-     * Create a vector database instance from the specified provider module
-     * @param ModuleName The name of the provider module (e.g., "VectorDBProvider")
-     * @return Pointer to vector DB instance, or nullptr if module doesn't support vector databases or fails to load
-     */
-    static std::unique_ptr<LLMPipelinesNative::IVectorDB> CreateVectorDB(const TMap<FString, FString> &);
-
-    static IProviderModuleInterface *GetProviderModule(const FString &ModuleName);
+    static IProvider *GetProvider(const FString &ModuleName);
 };

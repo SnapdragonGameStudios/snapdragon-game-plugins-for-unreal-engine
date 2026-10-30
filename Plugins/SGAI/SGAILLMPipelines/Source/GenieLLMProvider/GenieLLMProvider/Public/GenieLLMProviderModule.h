@@ -3,19 +3,23 @@
 
 #pragma once
 
+#include "GenieLLMProvider.h"
 #include "IProviderModuleInterface.h"
+
+DECLARE_LOG_CATEGORY_EXTERN(LogGenieLLMProvider, Log, All);
 
 class GenieLLMProviderModule : public IProviderModuleInterface
 {
-    void *LibraryHandle = nullptr;
+    void *m_libraryHandle = nullptr;
 
   public:
-    virtual void StartupModule() override;
-    virtual void ShutdownModule() override;
-    virtual std::unique_ptr<LLMPipelinesNative::ILLMModel> CreateLLMModel(
-        const std::map<std::string, std::string> &config) override;
-    virtual std::unique_ptr<LLMPipelinesNative::IEmbedder> CreateEmbedder(
-        const std::map<std::string, std::string> &config) override;
-    virtual std::unique_ptr<LLMPipelinesNative::IVectorDB> CreateVectorDB(
-        const std::map<std::string, std::string> &config) override;
+    void StartupModule() override;
+    void ShutdownModule() override;
+    IProvider &GetProvider() override
+    {
+        return m_provider;
+    }
+
+  private:
+    GenieLLMInternal::GenieLLMProvider m_provider;
 };

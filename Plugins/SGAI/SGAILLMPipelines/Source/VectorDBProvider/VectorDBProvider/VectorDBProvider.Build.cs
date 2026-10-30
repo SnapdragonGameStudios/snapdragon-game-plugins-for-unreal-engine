@@ -21,6 +21,7 @@ public class VectorDBProvider : ModuleRules
             "LLMPipelines",
         });
 
+        // Annoy calls fopen/strcpy/strerror directly.
         PublicDefinitions.AddRange(new[] { "_CRT_SECURE_NO_WARNINGS" });
     }
 }

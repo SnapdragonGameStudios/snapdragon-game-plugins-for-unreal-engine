@@ -11,3 +11,6 @@
 **/Intermediate
 .vsconfig
 *.sln
+
+/Packaged
+/Plugins

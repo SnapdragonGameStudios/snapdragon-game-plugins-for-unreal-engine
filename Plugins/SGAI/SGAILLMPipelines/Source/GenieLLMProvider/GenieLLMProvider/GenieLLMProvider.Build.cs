@@ -12,12 +12,11 @@ public class GenieLLMProvider : ModuleRules
 
         PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine" });
 
-        PrivateDependencyModuleNames.AddRange(new[] { "Projects", "QAIRT", "LLMPipelines", "GenieLib" });
+        PrivateDependencyModuleNames.AddRange(
+            new[] { "Projects", "LLMPipelines", "PromptFormatter", "QAIRT", "GenieLib" });
 
         PublicSystemIncludePaths.AddRange(new string[] {
-            Path.Combine(ModuleDirectory, "../../ThirdParty/json/single_include"),
+            Path.Combine(ModuleDirectory, "../../ThirdParty/json/include"),
         });
-
-        PrivateDefinitions.Add("BUILD_FOR_UE");
     }
 }

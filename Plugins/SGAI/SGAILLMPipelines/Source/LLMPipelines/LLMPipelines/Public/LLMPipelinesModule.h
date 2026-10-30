@@ -5,6 +5,8 @@
 
 #include "Modules/ModuleManager.h"
 
+DECLARE_LOG_CATEGORY_EXTERN(LogLLMPipelines, Log, All);
+
 class FLLMPipelinesModule : public IModuleInterface
 {
   public:

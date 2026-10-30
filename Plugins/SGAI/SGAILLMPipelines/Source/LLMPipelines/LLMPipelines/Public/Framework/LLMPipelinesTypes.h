@@ -4,11 +4,33 @@
 #pragma once
 
 #include "CoreMinimal.h"
+
 #include "LLMPipelinesTypes.generated.h"
 
-/**
- * Blueprint-friendly enum for LLM sentence codes
- */
+/** Defines a single LLM tool: the UFUNCTION to expose and its AI-facing descriptions. */
+USTRUCT(BlueprintType)
+struct LLMPIPELINES_API FLLMToolDef
+{
+    GENERATED_BODY()
+
+    /** Authored name of the UFUNCTION on the executor class. It may declare at most one output parameter, and that
+     *  parameter must be an FString - otherwise UConversationEngine::Initialize rejects the whole registry. */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SGAI|LLMTool")
+    FString FunctionName;
+
+    /** Human/AI-facing description of what this tool does. */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, meta = (MultiLine = "true"), Category = "SGAI|LLMTool")
+    FString Description;
+
+    /** Per-argument descriptions, keyed by authored parameter name. */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SGAI|LLMTool")
+    TMap<FString, FString> ArgDescriptions;
+};
+
+/** Token stream event codes. Begin=first token, Continue=mid-stream, End=last token, Complete=entire response delivered
+ * as one payload (not chunked), Abort=cancelled.
+ * End, Complete and Abort are each terminal - a stream ends on exactly one of them, so a consumer that only watches
+ * for End never sees unchunked or cancelled responses terminate. */
 UENUM(BlueprintType)
 enum class ELLMSentenceCode : uint8
 {
@@ -19,133 +41,37 @@ enum class ELLMSentenceCode : uint8
     Abort = 4 UMETA(DisplayName = "Abort")
 };
 
-/**
- * Message structure for Blueprint
- */
-USTRUCT(BlueprintType)
-struct LLMPIPELINES_API FLLMMessage
-{
-    GENERATED_BODY()
-
-    /** Role: "system", "user", or "assistant" */
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "LLM")
-    FString Role;
-
-    /** Message content */
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "LLM")
-    FString Content;
-
-    FLLMMessage() : Role(TEXT("user")), Content(TEXT(""))
-    {
-    }
-
-    FLLMMessage(const FString &InRole, const FString &InContent) : Role(InRole), Content(InContent)
-    {
-    }
-};
-
-/**
- * Tool definition structure for Blueprint
- */
-USTRUCT(BlueprintType)
-struct LLMPIPELINES_API FLLMToolDefinition
-{
-    GENERATED_BODY()
-
-    /** Tool name */
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "LLM")
-    FString Name;
-
-    /** Tool description */
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "LLM")
-    FString Description;
-
-    /** Parameters JSON schema */
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "LLM")
-    FString ParametersJson;
-
-    FLLMToolDefinition() : Name(TEXT("")), Description(TEXT("")), ParametersJson(TEXT("{}"))
-    {
-    }
-};
-
-/**
- * Blueprint-friendly tool call structure
- * Mirrors FToolCall but with USTRUCT for Blueprint exposure
- */
-USTRUCT(BlueprintType)
-struct LLMPIPELINES_API FToolCall
-{
-    GENERATED_BODY()
-
-    /** Name of the tool to call */
-    UPROPERTY(BlueprintReadOnly, Category = "Tool Call")
-    FString ToolName;
-
-    /** Arguments as JSON string */
-    UPROPERTY(BlueprintReadOnly, Category = "Tool Call")
-    FString ArgumentsJson;
-
-    FToolCall() : ToolName(TEXT("")), ArgumentsJson(TEXT(""))
-    {
-    }
-
-    FToolCall(const FString &InName, const FString &InArgs) : ToolName(InName), ArgumentsJson(InArgs)
-    {
-    }
-};
-
-/**
- * Structure for RAG query results
- */
+/** Result of a UVectorDB::Query call - the most similar text chunk and its similarity score. */
 USTRUCT(BlueprintType)
 struct LLMPIPELINES_API FVectorDBQueryResult
 {
     GENERATED_BODY()
 
-    UPROPERTY(BlueprintReadOnly, Category = "RAG")
+    UPROPERTY(BlueprintReadOnly, Category = "SGAI|RAG")
     FString RetrievedText;
 
-    UPROPERTY(BlueprintReadOnly, Category = "RAG")
+    UPROPERTY(BlueprintReadOnly, Category = "SGAI|RAG")
     float SimilarityScore = 0.0f;
-
-    UPROPERTY(BlueprintReadOnly, Category = "RAG")
-    bool bSuccess = false;
 };
 
-/**
- * Delegate for token generation callbacks
- */
+/** Fires on the game thread per streamed token during inference. */
 DECLARE_DYNAMIC_DELEGATE_TwoParams(FOnLLMTokenGenerated, ELLMSentenceCode, SentenceCode, FString, Token);
+DECLARE_DELEGATE_TwoParams(FOnLLMTokenGeneratedNative, ELLMSentenceCode, FString);
 
-/**
- * Delegate for tool call requests
- */
-DECLARE_DYNAMIC_DELEGATE_RetVal_TwoParams(FString, FOnLLMToolCall, FString, ToolName, FString, ToolArguments);
-
-/**
- * Generic operation complete (with success flag)
- */
+/** Fires on the game thread when an async operation succeeds or fails. */
 DECLARE_DYNAMIC_DELEGATE_OneParam(FOnOperationComplete, bool, bSuccess);
+DECLARE_DELEGATE_OneParam(FOnOperationCompleteNative, bool);
 
-/**
- * Simple completion (no params)
- */
-DECLARE_DYNAMIC_DELEGATE(FOnComplete);
+/** Fires on the game thread with the concatenation of the streamed tokens, so intercepted tool-call JSON is excluded;
+ * after a tool-call round only the follow-up response is reported, not the first one. */
+DECLARE_DYNAMIC_DELEGATE_TwoParams(FOnLLMResponseComplete, FString, FullResponse, bool, bSuccess);
+DECLARE_DELEGATE_TwoParams(FOnLLMResponseCompleteNative, FString, bool);
 
-/**
- * Tool execution callback
- * Takes tool call as input and returns response string via output parameter
- * Return "ERROR: message" for errors, or the result string for success
- */
-DECLARE_DYNAMIC_DELEGATE_TwoParams(FOnExecuteTool, FToolCall, ToolCall, FString &, OutResponse);
-
-/**
- * Embedding result callback
- */
+/** Fires on the game thread when embedding generation completes. */
 DECLARE_DYNAMIC_DELEGATE_TwoParams(FOnEmbeddingComplete, const TArray<float> &, Embedding, bool, bSuccess);
+DECLARE_DELEGATE_TwoParams(FOnEmbeddingCompleteNative, TArray<float>, bool);
 
-/**
- * RAG query result callback
- */
-DECLARE_DYNAMIC_DELEGATE_OneParam(FOnVectorDBQueryComplete, FVectorDBQueryResult, Result);
+/** Fires on the game thread when a vector database query completes. */
+DECLARE_DYNAMIC_DELEGATE_TwoParams(FOnVectorDBQueryComplete, const TArray<FVectorDBQueryResult> &, Results, bool,
+                                   bSuccess);
+DECLARE_DELEGATE_TwoParams(FOnVectorDBQueryCompleteNative, TArray<FVectorDBQueryResult>, bool);

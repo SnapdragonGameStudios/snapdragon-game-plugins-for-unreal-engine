@@ -2,16 +2,22 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 #include "GenieEmbedder.h"
-#include "GenieConfigUtils.h"
+
+#include "GenieConfig.h"
+#include "GenieLLMProviderConstants.h"
 #include "GenieLogUtils.h"
+#include "LLMPipelinesNative/Utils.h"
 #include <algorithm>
-#include <iostream>
+#include <filesystem>
 #include <numeric>
 
 using namespace LLMPipelinesNative;
 
 namespace GenieLLMInternal
 {
+
+#undef LLMP_LOG_CONTEXT // suppress macro redefinition warning
+#define LLMP_LOG_CONTEXT "GenieEmbedder"
 
 // ** helpers **
 
@@ -25,14 +31,20 @@ void NormalizeEmbedding(VectorEmbedding &embedding)
     std::transform(embedding.begin(), embedding.end(), embedding.begin(), [norm](float val) { return val / norm; });
 }
 
-void __EmbeddingCallback(const uint32_t *dimensions, const uint32_t rank, const float *embeddingBuffer,
-                         const void *userData)
+void genieEmbeddingCallback(const uint32_t *dimensions, const uint32_t rank, const float *embeddingBuffer,
+                            const void *userData)
 {
     VectorEmbedding *vectorEmbedding = (VectorEmbedding *)(userData);
     if (vectorEmbedding != nullptr)
     {
-        VectorEmbedding embedding(embeddingBuffer, embeddingBuffer + dimensions[1]);
+        VectorEmbedding embedding(embeddingBuffer,
+                                  embeddingBuffer + dimensions[1]); // Genie returns shape as [1, embedding_dim];
+                                                                    // dimensions[1] is the embedding vector length.
         *vectorEmbedding = embedding;
+    }
+    else
+    {
+        LLMP_LOG_ERROR("Embedding callback received null user data");
     }
 }
 
@@ -40,52 +52,45 @@ void __EmbeddingCallback(const uint32_t *dimensions, const uint32_t rank, const 
 
 bool GenieEmbedder::Init(const std::map<std::string, std::string> &configurations)
 {
-    GenieEmbeddingConfig_Handle_t configHandle = nullptr;
-    mGenieEmbeddingHandle = nullptr;
-
-    std::string config = "";
-    bool bLog = false;
-    GenieLog_Level_t logLevel = GenieLog_Level_t::GENIE_LOG_LEVEL_VERBOSE;
-
-    if (configurations.find("config") != configurations.end())
+    std::string modelFolder;
+    if (!readRequiredConfig(configurations, KEY_MODEL_FOLDER, modelFolder))
     {
-        config = GenieLLMInternal::GetPatchedConfig(configurations.at("config") + "\\" + "embedder.json");
-    }
-    if (configurations.find("logging") != configurations.end())
-    {
-        logLevel = GenieLLMInternal::getLogLevel(configurations.at("logging"));
-        bLog = true;
+        LLMP_LOG_ERROR("model_folder config missing");
+        return false;
     }
 
-    if (GENIE_STATUS_SUCCESS == GenieEmbeddingConfig_createFromJson(config.c_str(), &configHandle))
+    auto embedderConfigPath = resolveLocalPath(modelFolder) / FNAME_GENIE_CONFIG;
+    auto genieConfig = GenieConfig::create(embedderConfigPath);
+    if (!genieConfig)
     {
-        if (bLog && (GenieLog_create(nullptr, GenieLLMInternal::__GenieLogCallback, logLevel, &m_loggerHandle)))
-        {
-            GenieEmbeddingConfig_bindLogger(configHandle, m_loggerHandle);
-        }
-
-        if (GENIE_STATUS_SUCCESS != GenieEmbedding_create(configHandle, &mGenieEmbeddingHandle))
-        {
-            LOG("Failed to create Genie Embedding!");
-            mGenieEmbeddingHandle = nullptr;
-        }
-
-        GenieEmbeddingConfig_free(configHandle);
+        LLMP_LOG_ERROR("Failed to load or parse config file: " + embedderConfigPath.string());
+        return false;
     }
-    else
+    auto logLevel = readOptionalConfig(configurations, KEY_LOG_LEVEL, tryGetGenieLogLevel);
+
+    std::optional<std::filesystem::path> profileJsonFile;
+    if (auto profilePath = readOptionalConfig(configurations, KEY_PROFILE_FILE_NAME))
     {
-        LOG("GenieEmbedder: Failed to parse config file.");
+        profileJsonFile = resolveLocalPath(profilePath.value());
     }
 
-    return (mGenieEmbeddingHandle != nullptr);
+    mInstance =
+        GenieEmbeddingInstance::Builder(genieConfig.value()).withLogger(logLevel).withProfiler(profileJsonFile).build();
+
+    if (!mInstance.valid())
+    {
+        LLMP_LOG_ERROR("Failed to create embedding instance");
+        return false;
+    }
+
+    LLMP_LOG_VERBOSE("Initialized");
+    return true;
 }
 
 void GenieEmbedder::Destroy()
 {
-    GenieEmbedding_free(mGenieEmbeddingHandle);
-    mGenieEmbeddingHandle = nullptr;
-    GenieLog_free(m_loggerHandle);
-    m_loggerHandle = nullptr;
+    LLMP_LOG_VERBOSE("Destroying Embedder");
+    mInstance.reset();
 }
 
 GenieEmbedder::~GenieEmbedder()
@@ -96,7 +101,19 @@ GenieEmbedder::~GenieEmbedder()
 VectorEmbedding GenieEmbedder::Generate(const std::string &input, bool normalize) const
 {
     VectorEmbedding outputEmbedding;
-    GenieEmbedding_generate(mGenieEmbeddingHandle, input.c_str(), __EmbeddingCallback, (void *)(&outputEmbedding));
+    if (!mInstance.valid())
+    {
+        LLMP_LOG_ERROR("Generate called on uninitialized embedder");
+        return outputEmbedding;
+    }
+    LLMP_LOG_VERBOSE("Generating embedding for input of length " + std::to_string(input.size()));
+    if (!GENIE_CALL(GenieEmbedding_generate(mInstance.get(), input.c_str(), genieEmbeddingCallback,
+                                            (void *)(&outputEmbedding))))
+    {
+        LLMP_LOG_ERROR("Embedding generation failed");
+        return VectorEmbedding{};
+    }
+    // L2-normalising before storage converts Annoy's dot-product similarity into cosine similarity.
     if (normalize)
     {
         NormalizeEmbedding(outputEmbedding);

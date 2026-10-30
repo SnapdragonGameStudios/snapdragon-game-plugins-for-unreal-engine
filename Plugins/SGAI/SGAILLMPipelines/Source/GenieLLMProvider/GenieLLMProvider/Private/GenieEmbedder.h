@@ -3,7 +3,8 @@
 
 #pragma once
 
-#include "GenieEmbedding.h"
+#include "Genie/GenieEmbedding.h"
+#include "GenieInstances.h"
 #include "LLMPipelinesNative/IEmbedder.h"
 #include <functional>
 
@@ -18,9 +19,8 @@ class GenieEmbedder : public LLMPipelinesNative::IEmbedder
                                     const void *userData);
 
   private:
-    GenieEmbedding_Handle_t mGenieEmbeddingHandle = nullptr;
+    GenieEmbeddingInstance mInstance;
     LLMPipelinesNative::VectorEmbeddingCallback OnGenerated = nullptr;
-    GenieLog_Handle_t m_loggerHandle = nullptr;
 
   public:
     bool Init(const std::map<std::string, std::string> &configurations) override;

@@ -12,5 +12,14 @@ public class LLMPipelinesSampleTarget : TargetRules
 		DefaultBuildSettings = BuildSettingsVersion.Latest;
 		IncludeOrderVersion = EngineIncludeOrderVersion.Latest;
 		ExtraModuleNames.Add("LLMPipelinesSample");
-	}
+
+		if (Target.Platform == UnrealTargetPlatform.Android)
+		{
+			// force UE to use standard C allocator to prevent allocator mismatch / MTE crashes.
+			// The override is required because a non-default allocator changes the build
+			// environment, which UBT otherwise rejects as incompatible with the shared one.
+			bOverrideBuildEnvironment = true;
+			StaticAllocator = StaticAllocatorType.Ansi;
+		}
+    }
 }

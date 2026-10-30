@@ -1,9 +1,15 @@
 [submodule "Plugins/SGAI/SGAILLMPipelines/Source/ThirdParty/json"]
 	path = Plugins/SGAI/SGAILLMPipelines/Source/ThirdParty/json
 	url = https://github.com/nlohmann/json
-[submodule "Plugins/SGAI/SGAILLMPipelines/Source/PromptFormatter/ThirdParty/minja"]
-	path = Plugins/SGAI/SGAILLMPipelines/Source/PromptFormatter/ThirdParty/minja
-	url = https://github.com/google/minja.git
 [submodule "Plugins/SGAI/SGAILLMPipelines/Source/VectorDBProvider/ThirdParty/Annoy"]
 	path = Plugins/SGAI/SGAILLMPipelines/Source/VectorDBProvider/ThirdParty/Annoy
 	url = https://github.com/spotify/annoy.git
+[submodule "Plugins/SGAI/SGAILLMPipelines/Source/GenieLLMProvider/ThirdParty/minja"]
+	path = Plugins/SGAI/SGAILLMPipelines/Source/GenieLLMProvider/ThirdParty/minja
+	url = https://github.com/google/minja.git
+[submodule "Plugins/SGAI/SGAILLMPipelines/Source/VectorDBProvider/ThirdParty/rag-database-utility/third_party/args"]
+	path = Plugins/SGAI/SGAILLMPipelines/Source/VectorDBProvider/ThirdParty/rag-database-utility/third_party/args
+	url = https://github.com/Taywee/args.git
+[submodule "Plugins/SGAI/SGAILLMPipelines/Source/VectorDBProvider/ThirdParty/rag-database-utility/third_party/spdlog"]
+	path = Plugins/SGAI/SGAILLMPipelines/Source/VectorDBProvider/ThirdParty/rag-database-utility/third_party/spdlog
+	url = https://github.com/gabime/spdlog.git

@@ -3,19 +3,14 @@
 
 #pragma once
 
-#include "LLMPipelinesNative/IEmbedder.h"
-#include "LLMPipelinesNative/ILLM.h"
-#include "LLMPipelinesNative/IVectorDB.h"
+#include "LLMPipelinesNative/IProvider.h"
 #include "Modules/ModuleManager.h"
 
+/** UE module adapter interface. Inherits only IModuleInterface; factory capability
+ *  is accessed via GetProvider(), which returns the provider owned by this module. */
 class LLMPIPELINES_API IProviderModuleInterface : public IModuleInterface
 {
   public:
-    virtual std::unique_ptr<LLMPipelinesNative::ILLMModel> CreateLLMModel(
-        const std::map<std::string, std::string> &config) = 0;
-    virtual std::unique_ptr<LLMPipelinesNative::IEmbedder> CreateEmbedder(
-        const std::map<std::string, std::string> &config) = 0;
-    virtual std::unique_ptr<LLMPipelinesNative::IVectorDB> CreateVectorDB(
-        const std::map<std::string, std::string> &config) = 0;
-    virtual ~IProviderModuleInterface();
+    virtual IProvider &GetProvider() = 0;
+    virtual ~IProviderModuleInterface() = default;
 };

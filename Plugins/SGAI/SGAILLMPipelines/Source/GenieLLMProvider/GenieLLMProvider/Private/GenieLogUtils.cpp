@@ -2,69 +2,128 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 #include "GenieLogUtils.h"
-#include "Log.h"
+
 #include <vector>
+
+#undef LLMP_LOG_CONTEXT // suppress macro redefinition warning
+#define LLMP_LOG_CONTEXT "GenieLogUtils"
 
 namespace GenieLLMInternal
 {
-
-GenieLog_Level_t getLogLevel(const std::string &levelStr)
+namespace
 {
-    GenieLog_Level_t logLevel = GenieLog_Level_t::GENIE_LOG_LEVEL_VERBOSE;
+LLMPipelinesNative::ELogLevel convertGenieLogLevel(const GenieLog_Level_t &logLevel)
+{
+    switch (logLevel)
+    {
+    case GenieLog_Level_t::GENIE_LOG_LEVEL_ERROR:
+        return LLMPipelinesNative::ELogLevel::Error;
+    case GenieLog_Level_t::GENIE_LOG_LEVEL_WARN:
+        return LLMPipelinesNative::ELogLevel::Warning;
+    case GenieLog_Level_t::GENIE_LOG_LEVEL_INFO:
+        return LLMPipelinesNative::ELogLevel::Info;
+    case GenieLog_Level_t::GENIE_LOG_LEVEL_VERBOSE:
+        return LLMPipelinesNative::ELogLevel::Verbose;
+    }
+    return LLMPipelinesNative::ELogLevel::Error;
+}
+
+bool getGenieStatusInfo(Genie_Status_t status, std::string &outStatusString, LLMPipelinesNative::ELogLevel &outLogLevel)
+{
+    std::string label;
+    bool success = false;
+
+    switch (status)
+    {
+    case GENIE_STATUS_SUCCESS:
+        success = true;
+        label = "success";
+        outLogLevel = LLMPipelinesNative::ELogLevel::Verbose;
+        break;
+    case GENIE_STATUS_WARNING_ABORTED:
+        label = "aborted";
+        outLogLevel = LLMPipelinesNative::ELogLevel::Info;
+        break;
+    case GENIE_STATUS_WARNING_PAUSED:
+        label = "paused";
+        outLogLevel = LLMPipelinesNative::ELogLevel::Info;
+        break;
+    default:
+        if (status > 0) // warning as per Genie SDK conventions
+        {
+            outLogLevel = LLMPipelinesNative::ELogLevel::Warning;
+            label = "Genie SDK WARNING. Look up the status code in GenieCommon.h for more info.";
+        }
+        else // error as per Genie SDK conventions
+        {
+            outLogLevel = LLMPipelinesNative::ELogLevel::Error;
+            label = "Genie SDK ERROR. Look up the status code in GenieCommon.h for more info.";
+        }
+        break;
+    }
+    outStatusString = "(Status code " + std::to_string(status) + " - " + label + ")";
+    return success;
+}
+} // namespace
+
+std::optional<GenieLog_Level_t> tryGetGenieLogLevel(const std::string &levelStr)
+{
     if (levelStr == "verbose")
     {
-        logLevel = GenieLog_Level_t::GENIE_LOG_LEVEL_VERBOSE;
+        return GenieLog_Level_t::GENIE_LOG_LEVEL_VERBOSE;
     }
     else if (levelStr == "warn")
     {
-        logLevel = GenieLog_Level_t::GENIE_LOG_LEVEL_WARN;
+        return GenieLog_Level_t::GENIE_LOG_LEVEL_WARN;
     }
     else if (levelStr == "info")
     {
-        logLevel = GenieLog_Level_t::GENIE_LOG_LEVEL_INFO;
+        return GenieLog_Level_t::GENIE_LOG_LEVEL_INFO;
     }
     else if (levelStr == "error")
     {
-        logLevel = GenieLog_Level_t::GENIE_LOG_LEVEL_ERROR;
+        return GenieLog_Level_t::GENIE_LOG_LEVEL_ERROR;
     }
 
-    return logLevel;
+    return std::nullopt;
 }
 
-std::string getLogLevelString(GenieLog_Level_t logLevel)
+std::string getGenieLogLevelString(GenieLog_Level_t logLevel)
 {
     switch (logLevel)
     {
     case GenieLog_Level_t::GENIE_LOG_LEVEL_ERROR:
         return "ERROR";
     case GenieLog_Level_t::GENIE_LOG_LEVEL_WARN:
-        return "WARN";
+        return "Warning";
     case GenieLog_Level_t::GENIE_LOG_LEVEL_INFO:
-        return "INFO";
+        return "Info";
     case GenieLog_Level_t::GENIE_LOG_LEVEL_VERBOSE:
-        return "VERBOSE";
+        return "Verbose";
     }
     return "";
 }
 
-LOGLEVEL getLogLevel(const GenieLog_Level_t &logLevel)
+bool genieCall(Genie_Status_t status, const std::string &what)
 {
-    switch (logLevel)
+    std::string statusStr;
+    LLMPipelinesNative::ELogLevel logLevel;
+    bool success = getGenieStatusInfo(status, statusStr, logLevel);
+
+    std::string prefix = what;
+    if (auto paren = what.find('('); paren != std::string::npos)
     {
-    case GenieLog_Level_t::GENIE_LOG_LEVEL_ERROR:
-        return LOGLEVEL ::SEVERE;
-    case GenieLog_Level_t::GENIE_LOG_LEVEL_WARN:
-        return LOGLEVEL::WARN;
-    case GenieLog_Level_t::GENIE_LOG_LEVEL_INFO:
-        return LOGLEVEL::INFO;
-    case GenieLog_Level_t::GENIE_LOG_LEVEL_VERBOSE:
-        return LOGLEVEL::VERBOSE;
+        prefix = what.substr(0, paren);
     }
-    return LOGLEVEL::SEVERE;
+    LLMP_LOG_WITH_LEVEL(logLevel, prefix + " -> " + statusStr);
+    return success;
 }
 
-void __GenieLogCallback(const GenieLog_Handle_t handle, const char *fmt, GenieLog_Level_t level, uint64_t timestamp,
-                        va_list args)
+#undef LLMP_LOG_CONTEXT             // suppress macro redefinition warning
+#define LLMP_LOG_CONTEXT "GenieSDK" // specific to the Genie log callback
+
+void genieLogCallback(const GenieLog_Handle_t handle, const char *fmt, GenieLog_Level_t level, uint64_t timestamp,
+                      va_list args)
 {
     std::string output;
     va_list args2;
@@ -79,7 +138,7 @@ void __GenieLogCallback(const GenieLog_Handle_t handle, const char *fmt, GenieLo
         output = std::string(buffer.begin(), buffer.end());
     }
 
-    GenieLLMInternal::Log(getLogLevel(level), output);
+    LLMP_LOG_WITH_LEVEL(convertGenieLogLevel(level), output);
 }
 
 } // namespace GenieLLMInternal

@@ -2,32 +2,70 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 #include "Framework/LLMModel.h"
-#include "FrameworkUtils.h"
+#include "Framework/FrameworkUtils.h"
+#include "LLMPipelinesModule.h"
+#include "Misc/ConfigCacheIni.h"
 #include "ProviderHelpers.h"
 
-void ULLMModel::Initialize(const TMap<FString, FString> &Config, const FOnOperationComplete &OnComplete)
+#include "LLMPipelinesNative/Utils.h"
+
+using namespace LLMPipelinesUE;
+
+void ULLMModel::Initialize(const TMap<FString, FString> &Config, FOnOperationComplete OnComplete,
+                           const FString &ProviderName)
 {
+    Initialize(Config, ToNativeDelegate(this, OnComplete), ProviderName);
+}
+
+void ULLMModel::Initialize(const TMap<FString, FString> &Config, FOnOperationCompleteNative OnComplete,
+                           const FString &ProviderName)
+{
+    auto FinalConfig = ToStdMap(Config);
+    auto ResolvedProvider = ApplyINIConfigOverrides(FinalConfig, ProviderName, ConfigSectionName);
+
     // Call on GAME THREAD ONLY
-    IProviderModuleInterface *ModuleInterface = FProviderHelpers::GetProviderModule("GenieLLMProvider");
+    IProvider *Provider = FProviderHelpers::GetProvider(ResolvedProvider);
+    if (Provider == nullptr)
+    {
+        UE_LOG(LogLLMPipelines, Error, TEXT("Couldn't get provider module %s"), *ResolvedProvider);
+        OnComplete.ExecuteIfBound(false);
+        return;
+    }
 
     // Execute on background thread
-    Execute([this, Config, ModuleInterface, OnComplete]() {
-        std::unique_ptr<LLMPipelinesNative::ILLMModel> ptr = ModuleInterface->CreateLLMModel(TMapToStdMap(Config));
-        const bool bResult = (ptr != nullptr);
+    Execute([this, FinalConfig, Provider, OnComplete]() {
+        auto nativeModelPtr = Provider->CreateLLMModel(FinalConfig);
+        const bool bResult = (nativeModelPtr != nullptr);
         if (bResult)
         {
-            LLMModelNativeObj = MakeShareable<LLMPipelinesNative::ILLMModel>(ptr.release());
+            NativeModel = MakeShareable<LLMPipelinesNative::ILLMModel>(nativeModelPtr.release());
         }
-        OnGameThread([OnComplete, bResult]() {
-            if (OnComplete.IsBound())
-            {
-                OnComplete.Execute(bResult);
-            }
-        });
+        OnGameThread([OnComplete, bResult]() { OnComplete.ExecuteIfBound(bResult); });
     });
 }
 
-TSharedPtr<LLMPipelinesNative::ILLMModel> ULLMModel::GetNativeObj()
+void ULLMModel::Destroy(FOnOperationComplete OnComplete)
 {
-    return LLMModelNativeObj;
+    Destroy(ToNativeDelegate(this, OnComplete));
+}
+
+void ULLMModel::Destroy(FOnOperationCompleteNative OnComplete)
+{
+    if (!NativeModel.IsValid())
+    {
+        UE_LOG(LogLLMPipelines, Verbose, TEXT("LLM model already destroyed - destroy is a no-op"));
+        OnComplete.ExecuteIfBound(true);
+        return;
+    }
+
+    Execute([ModelKeptAlive = MoveTemp(NativeModel), OnComplete]() {
+        ModelKeptAlive->Destroy();
+        OnGameThread([OnComplete]() { OnComplete.ExecuteIfBound(true); });
+    });
+}
+
+void ULLMModel::BeginDestroy()
+{
+    DestroyNativeOnBackground(NativeModel);
+    Super::BeginDestroy();
 }

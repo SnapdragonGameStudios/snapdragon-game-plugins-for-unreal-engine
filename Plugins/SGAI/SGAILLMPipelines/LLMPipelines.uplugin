@@ -18,22 +18,9 @@
     {
       "Name": "LLMPipelines",
       "Type": "Runtime",
-      "LoadingPhase": "Default"
-    },
-    {
-      "Name": "GenieLLMProvider",
-      "Type": "Runtime",
-            "LoadingPhase": "None",
+      "LoadingPhase": "Default",
       "PlatformAllowList": [
         "Android",
-        "Win64"
-      ]
-    },
-    {
-            "Name": "VectorDBProvider",
-      "Type": "Runtime",
-            "LoadingPhase": "None",
-      "PlatformAllowList": [
         "Win64"
       ]
     }
@@ -41,7 +28,8 @@
   "Plugins": [
     {
       "Name": "QAIRT",
-      "Enabled": true
+      "Enabled": true,
+      "Optional": true
     }
   ]
 }

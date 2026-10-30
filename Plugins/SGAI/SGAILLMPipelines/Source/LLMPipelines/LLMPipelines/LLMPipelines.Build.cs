@@ -8,12 +8,37 @@ public class LLMPipelines : ModuleRules
 {
     public LLMPipelines(ReadOnlyTargetRules Target) : base(Target)
     {
-        PCHUsage = ModuleRules.PCHUsageMode.UseExplicitOrSharedPCHs;
+        PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 
-        PublicSystemIncludePaths.AddRange(
-            new string[] { Path.Combine(ModuleDirectory, "../../ThirdParty/json/single_include") });
+        PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "Json", "JsonUtilities" });
 
-        PublicDependencyModuleNames.AddRange(
-            new string[] { "Core", "CoreUObject", "Engine", "Json", "JsonUtilities", "PromptFormatter" });
+        PublicSystemIncludePaths.AddRange(new string[] {
+            Path.Combine(ModuleDirectory, "../../ThirdParty/json/include"),
+        });
+
+        if (System.Environment.GetEnvironmentVariable("LLMP_ENABLE_GENIE_PROVIDER") == "1")
+        {
+            if (Plugins.GetPlugin("QAIRT") == null)
+            {
+                System.Console.WriteLine("QAIRT Plugin Missing. GenieLLMProvider will not be compiled!");
+            }
+            else
+            {
+                DynamicallyLoadedModuleNames.Add("GenieLLMProvider");
+            }
+        }
+        else
+        {
+            System.Console.WriteLine("LLMP_ENABLE_GENIE_PROVIDER not set. GenieLLMProvider will not be compiled!");
+        }
+
+        if (System.Environment.GetEnvironmentVariable("LLMP_ENABLE_VECTORDB_PROVIDER") == "1")
+        {
+            DynamicallyLoadedModuleNames.Add("VectorDBProvider");
+        }
+        else
+        {
+            System.Console.WriteLine("LLMP_ENABLE_VECTORDB_PROVIDER not set. VectorDBProvider will not be compiled!");
+        }
     }
 }

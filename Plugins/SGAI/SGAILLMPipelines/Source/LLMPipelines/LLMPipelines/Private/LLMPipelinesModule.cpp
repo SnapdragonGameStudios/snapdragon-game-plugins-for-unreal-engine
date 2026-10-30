@@ -3,22 +3,37 @@
 
 #include "LLMPipelinesModule.h"
 
+#include "Framework/FrameworkUtils.h"
+#include "HAL/FileManager.h"
 #include "IProviderModuleInterface.h"
-#include "LLMPipelinesNative/IEmbedder.h"
-#include "LLMPipelinesNative/ILLM.h"
-#include "LLMPipelinesNative/IVectorDB.h"
+#include "LLMPipelinesNative/Logging.h"
+#include "LLMPipelinesNative/Utils.h"
+#include "Misc/Paths.h"
+#include "ProviderHelpers.h"
 
 #define LOCTEXT_NAMESPACE "FLLMPipelinesModule"
 
+using namespace LLMPipelinesUE;
+
+DEFINE_LOG_CATEGORY(LogLLMPipelines);
+
 void FLLMPipelinesModule::StartupModule()
 {
+    LLMPipelinesNative::registerLogSink(LLMP_LOG_CATEGORY_NAME, MAKE_UE_LOG_SINK(LogLLMPipelines));
+
+    // convert to absolute because some settings (e.g. PIE) make `FPaths::ProjectPersistentDownloadDir()` return a
+    // relative path
+    FString PersistentDownloadDir = FPaths::ConvertRelativePathToFull(FPaths::ProjectPersistentDownloadDir());
+    if (!FPaths::DirectoryExists(PersistentDownloadDir))
+    {
+        IFileManager::Get().MakeDirectory(*PersistentDownloadDir, true);
+    }
+    LLMPipelinesNative::setLocalPathRoot(ToStdString(PersistentDownloadDir));
 }
 
 void FLLMPipelinesModule::ShutdownModule()
 {
 }
-
-IProviderModuleInterface::~IProviderModuleInterface() = default;
 
 #undef LOCTEXT_NAMESPACE
 

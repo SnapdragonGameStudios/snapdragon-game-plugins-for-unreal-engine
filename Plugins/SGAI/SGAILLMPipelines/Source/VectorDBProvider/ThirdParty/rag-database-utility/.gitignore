@@ -1,0 +1,14 @@
+build/
+**/build/
+deploy/
+**/deploy/
+
+.vs/
+*.user
+CMakeUserPresets.json
+
+out/
+
+.claude/local/
+
+.vscode/

@@ -1,0 +1,44 @@
+# Unreal Engine build artifacts
+Binaries/
+Intermediate/
+DerivedDataCache/
+Saved/
+Build/
+*.target
+*.sln
+*.suo
+*.opensdf
+*.sdf
+*.VC.db
+*.VC.opendb
+
+# Compiled / packaged output
+*.exe
+*.dll
+*.lib
+*.pdb
+*.exp
+*.obj
+
+# OS metadata
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+.DS_Store
+._*
+
+# IDE / editor
+.vs/
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Rider
+*.DotSettings.user
+
+# Python (if running local ASR server from this repo)
+__pycache__/
+*.pyc
+.env
